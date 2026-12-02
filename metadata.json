@@ -1,0 +1,6 @@
+{
+  "name": "NEXT NEWS BD",
+  "description": "AI-Powered National News Aggregation & Media Intelligence Platform for Bangladesh — aggregating verified Bengali & English journalism from national and international publishers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

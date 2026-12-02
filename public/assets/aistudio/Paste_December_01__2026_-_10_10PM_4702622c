@@ -1,0 +1,764 @@
+# NEXT NEWS BD
+## Complete AI-Powered National News Aggregation & Media Intelligence Platform
+
+**Project:** NEXT NEWS BD  
+**Platform Type:** AI-Powered News Aggregator, Live News Monitoring & Media Intelligence Platform  
+**Primary Market:** Bangladesh  
+**Primary Language:** Bengali (বাংলা)  
+**Secondary Language:** English  
+**Core Objective:** To become one of Bangladesh's most trusted, comprehensive and user-friendly destinations for reading news from multiple national and international news publishers in one place.
+
+### 1. Your Role and Development Mission
+
+Act as an expert team consisting of a senior UI/UX designer, full-stack software engineer, AI engineer, database architect, cybersecurity specialist, SEO expert and digital advertising technology expert.
+
+Build a complete, production-ready web platform called **NEXT NEWS BD**.
+
+This must not be just a static website or a frontend demo. Develop a fully functional system with a real database, backend APIs, AI-powered news processing, automated news collection, secure administration, advanced analytics and advertisement management.
+
+The platform should deliver a premium digital news experience similar in quality to leading international news aggregation platforms, while maintaining a unique visual identity designed specifically for Bangladeshi readers.
+
+### 2. Brand Identity and Visual Design
+
+Create a professional and memorable identity for NEXT NEWS BD.
+
+Design requirements:
+- Modern, premium and professional news-platform appearance.
+- Clean white and dark navy interface with carefully selected red accents for breaking news.
+- Professional NEXT NEWS BD logo and favicon.
+- Beautiful typography using high-quality Bengali fonts such as Hind Siliguri or Noto Sans Bengali.
+- Excellent readability for long Bengali news headlines.
+- Attractive news cards with high-quality, authorized images.
+- Smooth transitions, subtle animations and professional hover effects.
+- Light mode and dark mode.
+- Fully responsive desktop, tablet and mobile layouts.
+- Mobile-first navigation and easy access to important news categories.
+
+The website must look like a professional news organization, not a generic AI-generated template.
+
+### 3. Main Homepage
+
+Create a powerful homepage that immediately communicates the latest and most important news in Bangladesh.
+
+Include:
+
+**Top Header**
+- NEXT NEWS BD logo.
+- Home.
+- Bangladesh.
+- Politics.
+- Economy.
+- Business.
+- International.
+- Sports.
+- Entertainment.
+- Technology.
+- Education.
+- Health.
+- District News.
+- Search icon.
+- Dark/light mode.
+- Live News indicator.
+
+**Breaking News Section**
+- A professional scrolling breaking-news ticker.
+- Automatically updated breaking headlines.
+- Clearly distinguish breaking news from ordinary news.
+- Admin-controlled breaking-news priority.
+- Display publication time and source.
+
+**Main Hero Section**
+- Large featured news cards.
+- Important national headlines.
+- Multiple smaller headline cards.
+- AI-selected trending stories.
+- Latest updates displayed in chronological order.
+
+**News Sections**
+- সর্বশেষ সংবাদ
+- আজকের প্রধান খবর
+- বাংলাদেশের খবর
+- রাজনীতি
+- অর্থনীতি ও বাণিজ্য
+- আন্তর্জাতিক
+- খেলাধুলা
+- বিনোদন
+- প্রযুক্তি
+- শিক্ষা
+- স্বাস্থ্য
+- অপরাধ ও নিরাপত্তা
+- ৬৪ জেলার সংবাদ
+- মতামত ও বিশ্লেষণ
+
+**Additional Homepage Features**
+- Most Read Today.
+- Most Shared News.
+- Trending Topics.
+- Related News.
+- News from Multiple Publishers.
+- Recently Updated News.
+- Popular District News.
+- Recommended Stories.
+
+Every section must have a professional layout, easy navigation and a useful news-discovery experience.
+
+### 4. AI-Powered Automatic News Collection Engine
+
+This is the most important component of NEXT NEWS BD.
+
+Develop a dedicated AI News Aggregation Engine that continuously monitors configured Bangladeshi online news publishers and approved international publishers.
+
+The system should support:
+
+- Official RSS feeds.
+- Authorized publisher APIs.
+- Licensed news data providers.
+- Publisher-approved content feeds.
+- Other legally permitted news integrations.
+
+Create an extensive source-management system where the Super Admin can add, edit, activate, deactivate and monitor news publishers.
+
+Each publisher should have:
+- Publisher name.
+- Website URL.
+- RSS/API connection.
+- Publisher logo.
+- Content language.
+- News categories.
+- Permission and licensing status.
+- Automatic update interval.
+- Last successful update.
+- Connection health.
+- Error logs.
+
+The platform should be designed to expand its publisher coverage continuously as new approved sources are added.
+
+**Automatic News Workflow**
+
+Build the following automated pipeline:
+
+1. Collect new headlines and permitted metadata from connected sources.
+2. Identify newly published and updated articles.
+3. Extract permitted information and original article URLs.
+4. Detect duplicate news from different publishers.
+5. Identify stories covering the same event.
+6. Group related news into a single topic.
+7. Categorize the news automatically using AI.
+8. Generate concise Bengali AI summaries when permitted.
+9. Identify important facts, locations, dates and named entities.
+10. Compare claims across independent publishers and primary sources.
+11. Assign a confidence and verification status.
+12. Publish eligible news automatically or send it to the editorial review queue.
+
+Do not claim that a story is independently verified unless the verification process supports that claim.
+
+For breaking or sensitive news, including elections, communal incidents, crime allegations, deaths, public health emergencies and major national events, require additional verification and human editorial review before publication.
+
+**Important:** Never invent facts, dates, headlines, quotations, statistics or sources.
+
+### 5. Copyright and Publisher Attribution System
+
+Build a dedicated content-rights management system.
+
+- Do not copy and republish complete articles without permission.
+- Respect publisher RSS/API terms, website terms and robots.txt restrictions.
+- Do not bypass paywalls, access controls or anti-bot protections.
+- Store and display original publisher names and article links.
+- Show a clear "মূল সংবাদ পড়ুন" button.
+- Display source publication time.
+- Display an AI-generated summary label where applicable.
+- Do not reuse copyrighted photographs without authorization.
+- Maintain publisher-specific permissions.
+- Allow full content reproduction only when an appropriate license explicitly allows it.
+- Provide a publisher takedown and correction request process.
+
+The objective is to bring news discovery into one place while directing readers to the original publishers.
+
+### 6. AI News Intelligence and Verification
+
+Build a sophisticated AI engine with the following capabilities:
+
+**Duplicate Detection**
+Identify substantially identical stories from different publishers and group them together.
+
+**Multi-Source Comparison**
+Display which independent publishers have reported the same event.
+
+**AI Summary**
+Generate clear, neutral and short Bengali summaries without changing the meaning of the original reporting.
+
+**News Classification**
+Automatically categorize every story.
+
+**Breaking News Detection**
+Identify important developing events based on configured signals, source reliability and editorial rules.
+
+**News Update Tracking**
+When an original publisher updates its report, detect the change and update the displayed information appropriately.
+
+**Conflicting Reports**
+When publishers report conflicting information, show the differences with clear source attribution instead of merging contradictory claims into one supposedly confirmed account.
+
+**Freshness Detection**
+Distinguish the original event date, article publication date and latest update date. Never present an old article as a newly published story.
+
+**AI Editorial Assistant**
+Give authorized editors AI tools to:
+- Summarize news.
+- Compare publisher reports.
+- Identify missing information.
+- Suggest categories.
+- Generate neutral headlines for original editorial content.
+- Detect potentially misleading claims.
+- Identify information requiring human verification.
+
+### 7. District-Based News Coverage
+
+Make NEXT NEWS BD useful for people throughout Bangladesh.
+
+Create dedicated sections for all eight divisions and 64 districts.
+
+Allow users to browse news by:
+- Division.
+- District.
+- Category.
+- Publication date.
+- Publisher.
+
+Examples:
+Dhaka, Chattogram, Khulna, Rajshahi, Sylhet, Barishal, Rangpur and Mymensingh.
+
+Provide a dedicated District News page with a location-based browsing interface.
+
+Do not show news as belonging to a district unless the location can be reasonably established from its source or verified content.
+
+### 8. Advanced Search and Discovery
+
+Build an intelligent search system supporting Bengali and English.
+
+Features:
+- Live search suggestions.
+- Search by headline.
+- Search by keyword.
+- Search by publisher.
+- Search by category.
+- Search by district.
+- Search by date.
+- Trending keyword suggestions.
+- Related search suggestions.
+- Search result filtering.
+- Pagination or efficient infinite scrolling.
+
+Optimize Bengali search so readers can find articles despite common spelling variations.
+
+### 9. Public User Experience
+
+**Very Important: No public account registration should be required.**
+
+Visitors must be able to access and use the complete news platform immediately.
+
+Do not force users to:
+- Sign up.
+- Log in.
+- Enter their phone number.
+- Provide their email address.
+
+However, create a separate secure administrative login system at:
+
+`/admin/login`
+
+Only authorized staff should access administrative functions.
+
+### 10. Complete Super Admin Dashboard
+
+Develop a powerful private administration panel.
+
+The Super Admin must have complete control over the platform.
+
+Dashboard overview:
+- Total visitors today.
+- Real-time active visitors.
+- Total page views.
+- Total published news stories.
+- News collected today.
+- Connected publishers.
+- Failed publisher connections.
+- Pending editorial reviews.
+- Breaking-news count.
+- Total advertisement impressions.
+- Advertisement clicks.
+- Estimated advertising revenue.
+- Trending stories.
+
+Add attractive charts, graphs, tables and date filters.
+
+**Publisher Management**
+- Add new publishers.
+- Edit publisher details.
+- Configure RSS/API feeds.
+- Manage permissions.
+- Activate/deactivate publishers.
+- Monitor connection status.
+- View feed collection logs.
+- Track publisher news performance.
+
+**News Management**
+- View all collected news.
+- Edit permitted content.
+- Approve or reject stories.
+- Manage breaking-news status.
+- Change categories.
+- Manage duplicate stories.
+- View source information.
+- View AI verification results.
+- Remove incorrect content.
+- Manage corrections and updates.
+
+**Website Management**
+- Manage homepage sections.
+- Manage navigation.
+- Manage categories.
+- Manage district pages.
+- Manage trending sections.
+- Configure SEO.
+- Manage website settings.
+- Manage advertisements.
+
+### 11. Advanced Admin User and Role Management
+
+The Super Admin must be able to create additional administrative accounts.
+
+Create a role-based access control system.
+
+Suggested roles:
+
+1. Super Admin: Full access to everything.
+2. Admin: General platform management.
+3. News Editor: News review and publication management.
+4. News Reviewer: Verification and approval workflow.
+5. Source Manager: Publisher and feed management.
+6. Marketing Manager: Marketing and campaigns.
+7. Advertisement Manager: Advertisement management.
+8. Analytics Manager: Analytics and reports.
+
+Features:
+- Create users.
+- Edit users.
+- Activate or deactivate accounts.
+- Assign roles.
+- Customize individual permissions.
+- Reset passwords securely.
+- View login activity.
+- Track administrative actions.
+
+Implement secure authentication, password hashing, optional two-factor authentication, session expiration and login rate limiting.
+
+No ordinary administrator should be able to access Super Admin permissions without explicit authorization.
+
+### 12. Advanced Visitor Analytics and Monitoring
+
+Build a dedicated Analytics and Visitor Intelligence Module.
+
+The Super Admin should be able to monitor website performance in real time.
+
+**Real-Time Analytics**
+- Visitors currently browsing.
+- Active sessions.
+- Live page views.
+- Most visited pages.
+- Most popular news stories.
+- Visitors by device.
+- Traffic sources.
+
+**Geographical Analytics**
+- Visitors by country.
+- Visitors by division.
+- Visitors by district or approximate city when reliably available.
+- A visitor distribution map of Bangladesh.
+
+Use approximate IP-based geolocation only where appropriate. Never collect unnecessary precise GPS data.
+
+**Visitor Behaviour**
+- Average session duration.
+- Estimated reading time.
+- Average pages per session.
+- Most visited categories.
+- Returning versus new visitors.
+- Scroll-depth engagement.
+- Exit pages.
+- Traffic from Facebook, Google, direct visits and other referrers.
+
+**Advanced Reports**
+- Daily visitors.
+- Weekly visitors.
+- Monthly visitors.
+- Yearly visitors.
+- Custom date range.
+- Most popular news publishers.
+- Highest-performing news categories.
+- Traffic growth comparison.
+
+Create interactive charts and downloadable CSV reports.
+
+Use privacy-friendly, aggregated analytics. Avoid invasive browser fingerprinting, unnecessary personal data collection and indefinite storage of raw IP addresses.
+
+Include a transparent privacy notice and appropriate consent controls for non-essential analytics and advertising technologies.
+
+### 13. Advertisement and Monetization Management
+
+Build a complete Advertisement Management System so NEXT NEWS BD can generate revenue from commercial advertising.
+
+Create an elegant advertising strategy that does not damage the reading experience.
+
+**Dedicated Advertisement Placements**
+
+Create configurable advertisement slots:
+
+1. Top Header Banner.
+2. Homepage Hero Advertisement.
+3. Between News Cards.
+4. Homepage Sidebar Advertisement.
+5. Category Page Banner.
+6. Between Related News Sections.
+7. News Article Page Advertisement.
+8. After Article Content.
+9. Footer Advertisement.
+10. Mobile Responsive Advertisement.
+
+Use responsive ad sizes and automatically optimize the placement for desktop, tablet and mobile.
+
+Do not create intrusive overlays, misleading buttons or accidental-click layouts.
+
+Every advertisement must be clearly identified as an advertisement or sponsored content.
+
+**Direct Advertising Management**
+
+The Admin should be able to:
+- Add company advertisements.
+- Upload banner images.
+- Configure advertisement links.
+- Set campaign start and end dates.
+- Select advertisement placements.
+- Activate or deactivate campaigns.
+- Set campaign budgets.
+- Assign advertising packages.
+- Track impressions and clicks.
+- Monitor campaign performance.
+- Generate advertiser reports.
+
+**Advertising Integrations**
+
+Make the platform integration-ready for:
+- Google AdSense.
+- Google Ad Manager.
+- Authorized third-party advertising networks.
+- Direct company sponsorships.
+- Sponsored articles with clear disclosures.
+- Local business advertising.
+
+Do not use fake advertising data or generate artificial clicks.
+
+**Revenue Dashboard**
+
+Show:
+- Total advertisement impressions.
+- Total advertisement clicks.
+- CTR.
+- CPM.
+- Estimated revenue.
+- Campaign performance.
+- Revenue by advertisement placement.
+- Revenue by date range.
+
+Allow manual revenue entry for direct sponsorships and authorized integration of actual advertising network reports.
+
+### 14. Marketing Management Section
+
+Create a dedicated Marketing Dashboard.
+
+This section should help manage the growth of NEXT NEWS BD.
+
+Include:
+
+- Marketing campaign management.
+- Promotional banner management.
+- Homepage promotional campaigns.
+- Sponsored content management.
+- SEO campaign tracking.
+- Social media campaign tracking.
+- UTM link generation.
+- Campaign performance analytics.
+- Advertisement inventory management.
+- Advertiser management.
+- Promotional landing pages.
+- Newsletter integration as an optional future feature.
+
+Provide reports showing which campaigns generate the most visitors and engagement.
+
+### 15. Individual News Article Page
+
+Design a premium news-reading experience.
+
+Every article page should include:
+
+- Original news headline.
+- Authorized thumbnail or image.
+- News category.
+- Publisher name and logo.
+- Original publication date and time.
+- Last updated time.
+- AI summary clearly labelled.
+- Important facts and key points.
+- Related news from other publishers.
+- Related articles.
+- Original publisher source link.
+- Share buttons.
+- Reading progress indicator.
+- Advertisement placements.
+- Recommended stories.
+
+Make the "Read Original News" action highly visible.
+
+Never make an AI-generated summary appear to be the original publisher's full article.
+
+### 16. SEO and Google Discover Readiness
+
+Implement professional technical SEO.
+
+Include:
+- Dynamic page titles.
+- Meta descriptions.
+- Canonical URLs.
+- XML sitemap.
+- Robots.txt.
+- Open Graph metadata.
+- Social media sharing previews.
+- Structured data using appropriate Schema.org types.
+- NewsArticle schema where applicable.
+- Breadcrumbs.
+- Fast page loading.
+- Optimized images.
+- Clean URL structure.
+- Internal linking.
+- Duplicate URL management.
+
+Ensure the platform has its own original editorial value, quality summaries, transparent sourcing and strong user experience.
+
+Do not create duplicate or automatically generated low-value pages merely to manipulate search rankings.
+
+### 17. Database and Backend Architecture
+
+Build a scalable production-grade backend.
+
+Preferred technology:
+
+**Frontend**
+- Next.js.
+- TypeScript.
+- Tailwind CSS.
+- Modern reusable UI components.
+
+**Backend**
+- Secure API architecture.
+- Node.js-based processing services where appropriate.
+- Supabase or PostgreSQL database.
+- Redis-based queues for background processing.
+- Reliable scheduled jobs and background workers.
+- Object storage for authorized media assets.
+
+**Required Database Modules**
+- Admin users.
+- Roles and permissions.
+- Publishers.
+- Publisher licenses and permissions.
+- RSS/API feed configurations.
+- News articles.
+- Article versions and updates.
+- News categories.
+- Districts and divisions.
+- Related-news groups.
+- AI summaries.
+- Verification records.
+- Advertisement campaigns.
+- Advertisement placements.
+- Advertisers.
+- Analytics events.
+- Aggregated visitor reports.
+- Marketing campaigns.
+- Admin activity logs.
+- System errors and monitoring logs.
+
+Use proper database indexing, pagination, caching, backups and secure database access policies.
+
+### 18. Performance, Automation and Reliability
+
+The platform should be ready to handle significant traffic growth.
+
+Requirements:
+- Automatic background news collection.
+- Configurable update intervals for each source.
+- Near-real-time updates where the source provides them.
+- Efficient caching.
+- Fast page loading.
+- Database query optimization.
+- Automatic job retries.
+- Failed-job monitoring.
+- API rate-limit management.
+- Error logging.
+- Uptime monitoring.
+- Automatic backup strategy.
+- Protection against DDoS and common web attacks.
+
+For example, support configurable polling intervals such as 1, 2, 5 or 10 minutes, subject to publisher feed policies and technical limits.
+
+Do not run heavy news scraping jobs inside short-lived frontend serverless requests. Use dedicated background workers.
+
+Store timestamps consistently and display them in Bangladesh Standard Time (Asia/Dhaka).
+
+### 19. Privacy and Cybersecurity
+
+Security must be a core part of the system.
+
+Implement:
+- Secure admin authentication.
+- Role-based access control.
+- Two-factor authentication support.
+- Password hashing.
+- HTTPS.
+- API protection.
+- Rate limiting.
+- CSRF protection.
+- XSS protection.
+- SQL injection prevention.
+- Secure session handling.
+- Encryption of sensitive information.
+- Admin activity logs.
+- Database backup and recovery.
+
+Develop privacy, cookie and data-retention policies with reference to applicable Bangladesh laws, including the Personal Data Protection Act, 2026, and other applicable requirements.
+
+Give visitors clear information about analytics and data processing. Provide appropriate consent and withdrawal mechanisms wherever required.
+
+### 20. Additional Professional Features
+
+Add these features to make the platform more useful:
+
+- Most Read Today.
+- Trending Now.
+- News Timeline.
+- Multiple Publisher Comparison.
+- Related Story Discovery.
+- Reading Time Indicator.
+- News Source Directory.
+- Corrections and Updates Page.
+- About NEXT NEWS BD.
+- Contact Page.
+- Editorial Policy.
+- Privacy Policy.
+- Terms and Conditions.
+- Advertise With Us page.
+- Publisher Partnership page.
+
+Make the platform expandable so new AI models, publishers, advertising integrations and features can be added without rebuilding the entire system.
+
+### 21. Admin Dashboard UI Requirements
+
+The administrative dashboard must have a completely different professional interface from the public website.
+
+Design:
+- Modern sidebar navigation.
+- Professional top navigation.
+- Dashboard overview cards.
+- Interactive charts.
+- Advanced searchable tables.
+- Pagination.
+- Date range filters.
+- Export functions.
+- Notifications.
+- Profile settings.
+- Responsive layout.
+
+Make every management section functional and connected to the real backend.
+
+### 22. Deployment and Development Requirements
+
+Build the complete application using maintainable and scalable architecture.
+
+Preferred deployment:
+- Frontend: Vercel.
+- Backend and background workers: Suitable managed cloud hosting.
+- Database: Supabase/PostgreSQL.
+- Redis: Managed Redis service.
+- Storage: Secure cloud object storage.
+
+Provide:
+- Complete source code.
+- Database schema.
+- Database migrations.
+- Environment variable template.
+- API documentation.
+- Admin setup instructions.
+- Publisher integration instructions.
+- Deployment instructions.
+- Backup and recovery instructions.
+- Testing documentation.
+
+All external integrations must be configured through secure environment variables or the admin settings panel.
+
+Never expose API keys or secret credentials in frontend code.
+
+### 23. Development Strategy
+
+Develop the platform in the following stages:
+
+**Phase 1: Core Platform**
+Create the complete public website, responsive homepage, news categories, article pages, search and navigation.
+
+**Phase 2: AI News Engine**
+Develop publisher integration, automated news collection, duplicate detection, AI summaries, classification and verification workflow.
+
+**Phase 3: Admin Backend**
+Develop Super Admin login, dashboard, publisher management, news management, staff accounts and permissions.
+
+**Phase 4: Analytics**
+Build real-time visitor monitoring, geographic analytics, engagement tracking and performance reports.
+
+**Phase 5: Monetization**
+Develop advertisement slots, direct advertiser management, advertising integrations, campaign management and revenue reports.
+
+**Phase 6: Marketing and SEO**
+Implement marketing management, technical SEO, structured data, social sharing and campaign analytics.
+
+**Phase 7: Security and Production Launch**
+Test the entire application, fix errors, optimize performance, validate permissions, configure monitoring and deploy.
+
+### 24. Final Quality Requirements
+
+The final result must satisfy these conditions:
+
+1. The public website must be beautiful, modern and exceptionally user-friendly.
+2. The platform must work on all common devices.
+3. News collection must be automated through real configured and authorized sources.
+4. AI must never fabricate news or claim unsupported verification.
+5. Every news story must retain its original source attribution.
+6. The Super Admin must control all major platform functions.
+7. Additional administrators must have configurable permissions.
+8. Visitors must not need accounts to read news.
+9. Analytics must display real collected data, not dummy statistics.
+10. Advertisements must be manageable through the backend.
+11. Revenue reporting must use actual or clearly identified estimated data.
+12. All important buttons, forms, filters and dashboard functions must work.
+13. The website must be secure, scalable and maintainable.
+14. The design must meet professional digital-media standards.
+
+**MOST IMPORTANT INSTRUCTION:**
+
+Do not deliver only a visual prototype. Build a real, working application with a functional backend, database, AI automation pipeline, publisher integrations, admin management, analytics and monetization infrastructure.
+
+Where an external API, publisher permission or credential is required, create the integration interface and setup process rather than pretending the connection already exists.
+
+Do not use fake live news, fake visitors, fake traffic statistics or fabricated revenue.
+
+The ultimate goal is to establish **NEXT NEWS BD as a trusted central destination for discovering news from across Bangladesh, helping readers save time while giving the platform owner complete control over news operations, audience analytics, advertising and business growth.**
+
+**Build NEXT NEWS BD with quality, reliability, transparency and long-term scalability as the highest priorities.**
