@@ -53,8 +53,20 @@ interface ArticleRow {
 }
 
 export function getSiteUrl(req: Request): string {
+  // Only trust APP_URL when it is a plain http(s) origin. Anything else (a
+  // pasted command, a value with spaces or credentials) is ignored so it can
+  // never be echoed into public pages, sitemaps or robots.txt.
   const fromEnv = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
-  if (fromEnv) return fromEnv;
+  if (fromEnv) {
+    try {
+      const u = new URL(fromEnv);
+      if ((u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password && !/\s/.test(fromEnv)) {
+        return u.origin;
+      }
+    } catch {
+      // fall through to the request host
+    }
+  }
   const host = req.get('host') || '';
   if (!host || /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/.test(host)) {
     return host ? `${req.protocol}://${host}` : DEFAULT_SITE_URL;
