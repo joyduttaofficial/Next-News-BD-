@@ -7,6 +7,10 @@
 // with require(), which cannot load ESM that uses top-level await.
 import { register } from 'tsx/esm/api';
 
+// server.js is only used to start the app in production; serve the built
+// dist/ files unless the host explicitly says otherwise.
+process.env.NODE_ENV ||= 'production';
+
 register();
 import('./server.ts').catch((err) => {
   console.error(err);
