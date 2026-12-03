@@ -51,7 +51,6 @@ export const ArticlePage: React.FC<ArticlePageProps> = ({ articleId, ads }) => {
       .then((json: ArticleDetailResponse) => {
         if (!active) return;
         setDetail(json);
-        document.title = `${json.article.title} | NEXT NEWS BD`;
         void trackAnalyticsEvent({
           eventType: 'article_view',
           pagePath: `/article/${articleId}`,

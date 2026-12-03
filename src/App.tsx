@@ -1,12 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { ShieldAlert, Wrench } from 'lucide-react';
 import { BreakingTicker } from './components/BreakingTicker';
 import { ConsentBanner } from './components/ConsentBanner';
 import { PublicFooter } from './components/PublicFooter';
 import { PublicHeader } from './components/PublicHeader';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { AdminLoginPage } from './pages/AdminLoginPage';
 import { ArticlePage } from './pages/ArticlePage';
 import { DistrictsPage } from './pages/DistrictsPage';
 import { HomePage } from './pages/HomePage';
@@ -23,6 +21,11 @@ import {
 import type { AdminUser, PublicBootstrapData } from './types/news';
 import { navigateTo, trackAnalyticsEvent } from './utils/clientApi';
 
+// Admin screens are only needed by staff, so keep them out of the public bundle.
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
+const AdminLoginPage = lazy(() => import('./pages/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })));
+const adminFallback = <div className="min-h-screen bg-slate-50 dark:bg-[#090E1A]" />;
+
 function setMetaContent(selector: string, content: string, attrName: 'name' | 'property' = 'name', attrVal?: string) {
   let el = document.head.querySelector<HTMLMetaElement>(selector);
   if (!el && attrVal) {
@@ -36,6 +39,7 @@ function setMetaContent(selector: string, content: string, attrName: 'name' | 'p
 function AppContent() {
   const { lang, t } = useLanguage();
   const [path, setPath] = useState(() => window.location.pathname);
+  const initialSeoPathRef = useRef<string | null>(window.location.pathname);
   const [darkMode, setDarkMode] = useState(() => {
     try {
       return localStorage.getItem('nextnews_theme') === 'dark';
@@ -111,73 +115,41 @@ function AppContent() {
       link.href = faviconUrl;
     }
 
+    // Page-level SEO tags come from the server (src/server/seo.ts, managed in
+    // the Super Admin SEO tab). The first page load already has them in the
+    // HTML; on in-app navigation we fetch the same server-generated values so
+    // crawlers and readers always see one consistent title/description/canonical.
     if (path.startsWith('/admin')) return;
-
-    const baseSiteUrl = (s.site_url || window.location.origin).replace(/\/+$/, '');
-    const canonicalUrl = `${baseSiteUrl}${path === '/' ? '/' : path}`;
-    let canonicalLink = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonicalLink) {
-      canonicalLink = document.createElement('link');
-      canonicalLink.rel = 'canonical';
-      document.head.appendChild(canonicalLink);
+    if (initialSeoPathRef.current !== null) {
+      if (initialSeoPathRef.current === path) return;
+      initialSeoPathRef.current = null;
     }
-    canonicalLink.href = canonicalUrl;
-    setMetaContent('meta[property="og:url"]', canonicalUrl, 'property', 'og:url');
-
-    // Update page-level title & description for non-article routes (ArticlePage sets per-article SEO)
-    if (!path.startsWith('/article/')) {
-      const siteName = s.site_name || 'NEXT NEWS BD';
-      const defaultDesc =
-        s.seo_description ||
-        'NEXT NEWS BD থেকে বাংলাদেশের শীর্ষ জাতীয় ও আন্তর্জাতিক সংবাদমাধ্যমের সর্বশেষ খবর, ৬৪ জেলার সংবাদ ও যাচাইকৃত বিশ্লেষণ এক জায়গায় পড়ুন।';
-
-      const catMatch = path.match(/^\/category\/([^/]+)$/);
-      const defaultHomeHeadline = t(
-        `${siteName} — বাংলাদেশের এআই-চালিত জাতীয় সংবাদ ও মিডিয়া ইন্টেলিজেন্স প্ল্যাটফর্ম`,
-        `${siteName} — AI-Powered National News & Media Intelligence Platform`
-      );
-      const rawTemplate = (s.seo_title_template || '').trim();
-      let pageTitle = defaultHomeHeadline;
-      if (rawTemplate && !rawTemplate.includes('{title}')) {
-        pageTitle = rawTemplate;
-      }
-      let pageDesc = defaultDesc;
-
-      if (catMatch) {
-        const matchedCat = bootstrapData.categories?.find(
-          (c) => c.slug === catMatch[1] || c.id === catMatch[1]
-        );
-        if (matchedCat) {
-          const catTitle = lang === 'en' ? matchedCat.nameEn : matchedCat.nameBn;
-          pageTitle =
-            matchedCat.seoTitle ||
-            (rawTemplate.includes('{title}')
-              ? rawTemplate.replace('{title}', catTitle)
-              : `${catTitle} | ${siteName}`);
-          pageDesc = matchedCat.seoDescription || defaultDesc;
+    let cancelled = false;
+    fetch(`/api/public/seo?path=${encodeURIComponent(path)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m: { title: string; description: string; canonical: string; image: string; noindex: boolean } | null) => {
+        if (!m || cancelled) return;
+        document.title = m.title;
+        setMetaContent('meta[name="description"]', m.description, 'name', 'description');
+        setMetaContent('meta[property="og:title"]', m.title, 'property', 'og:title');
+        setMetaContent('meta[property="og:description"]', m.description, 'property', 'og:description');
+        setMetaContent('meta[property="og:url"]', m.canonical, 'property', 'og:url');
+        setMetaContent('meta[property="og:image"]', m.image, 'property', 'og:image');
+        setMetaContent('meta[name="twitter:title"]', m.title, 'name', 'twitter:title');
+        setMetaContent('meta[name="twitter:description"]', m.description, 'name', 'twitter:description');
+        setMetaContent('meta[name="robots"]', m.noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large', 'name', 'robots');
+        let canonicalLink = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+        if (!canonicalLink) {
+          canonicalLink = document.createElement('link');
+          canonicalLink.rel = 'canonical';
+          document.head.appendChild(canonicalLink);
         }
-      } else if (path === '/about') {
-        const label = t('আমাদের সম্পর্কে', 'About Us');
-        pageTitle = rawTemplate.includes('{title}') ? rawTemplate.replace('{title}', label) : `${label} | ${siteName}`;
-      } else if (path === '/sources') {
-        const label = t('সংবাদ সূত্র ডিরেক্টরি', 'Publisher Directory');
-        pageTitle = rawTemplate.includes('{title}') ? rawTemplate.replace('{title}', label) : `${label} | ${siteName}`;
-      } else if (path === '/districts') {
-        const label = t('৬৪ জেলার সংবাদ', '64 Districts News');
-        pageTitle = rawTemplate.includes('{title}') ? rawTemplate.replace('{title}', label) : `${label} | ${siteName}`;
-      } else if (path === '/advertise') {
-        const label = t('বিজ্ঞাপন ও স্পন্সরশিপ', 'Advertise & Sponsorship');
-        pageTitle = rawTemplate.includes('{title}') ? rawTemplate.replace('{title}', label) : `${label} | ${siteName}`;
-      } else if (path === '/contact') {
-        const label = t('যোগাযোগ', 'Contact');
-        pageTitle = rawTemplate.includes('{title}') ? rawTemplate.replace('{title}', label) : `${label} | ${siteName}`;
-      }
-
-      document.title = pageTitle;
-      setMetaContent('meta[name="description"]', pageDesc, 'name', 'description');
-      setMetaContent('meta[property="og:title"]', pageTitle, 'property', 'og:title');
-      setMetaContent('meta[property="og:description"]', pageDesc, 'property', 'og:description');
-    }
+        canonicalLink.href = m.canonical;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [bootstrapData, path, lang, t]);
 
   // Track real pageviews and time spent on site for public portal pages
@@ -223,27 +195,32 @@ function AppContent() {
   // Admin routes (always accessible even in Maintenance Mode)
   if (path === '/admin/login') {
     return (
+      <Suspense fallback={adminFallback}>
       <AdminLoginPage
         onAuthenticated={(token, user) => {
           setAdminToken(token);
           setAdminUser(user);
         }}
       />
+      </Suspense>
     );
   }
 
   if (path.startsWith('/admin')) {
     if (!adminToken || !adminUser) {
       return (
+        <Suspense fallback={adminFallback}>
         <AdminLoginPage
           onAuthenticated={(token, user) => {
             setAdminToken(token);
             setAdminUser(user);
           }}
         />
+        </Suspense>
       );
     }
     return (
+      <Suspense fallback={adminFallback}>
       <AdminDashboardPage
         token={adminToken}
         user={adminUser}
@@ -258,6 +235,7 @@ function AppContent() {
         }}
         onPublicDataChanged={() => void loadBootstrap()}
       />
+      </Suspense>
     );
   }
 

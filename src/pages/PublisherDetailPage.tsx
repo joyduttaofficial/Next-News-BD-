@@ -60,7 +60,6 @@ export const PublisherDetailPage: React.FC<PublisherDetailPageProps> = ({ slug }
         setPage(json.page);
         setHasMore(json.hasMore);
         setCategoryCounts(json.categoryCounts || {});
-        document.title = `${json.publisher.name_bn} (${json.publisher.name}) | NEXT NEWS BD`;
       } catch (err) {
         setError(err instanceof Error ? err.message : t('লোড করতে সমস্যা হয়েছে', 'Failed to load publisher'));
       } finally {

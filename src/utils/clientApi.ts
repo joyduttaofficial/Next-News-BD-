@@ -23,6 +23,12 @@ export function setAnalyticsConsent(choice: 'granted' | 'denied'): void {
   } catch {
     // ignore
   }
+  // Google Consent Mode: GA4/GTM (if configured in the SEO panel) start with
+  // analytics storage denied and only switch on when the reader accepts.
+  const w = window as unknown as { gtag?: (...args: unknown[]) => void };
+  if (typeof w.gtag === 'function') {
+    w.gtag('consent', 'update', { analytics_storage: choice });
+  }
 }
 
 let inMemoryClientSessionId: string | null = null;

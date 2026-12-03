@@ -3,10 +3,11 @@ import Database from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
 import { computeSystemHealthStatus } from '../shared/platformHelpers';
-import { db } from './db';
+import { DB_PATH, db } from './db';
 import { getWorkerStatusSnapshot } from './rssCollector';
 
-export const BACKUP_DIR = path.resolve(process.cwd(), 'backups');
+// Keep backups next to the database so they survive redeploys (see db.ts).
+export const BACKUP_DIR = path.resolve(path.dirname(DB_PATH), 'backups');
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
 
 export const AD_UPLOAD_DIR = path.resolve(process.cwd(), 'public', 'ad-uploads');
@@ -137,7 +138,7 @@ function isDirWritable(dirPath: string): boolean {
 }
 
 export function getRealSystemHealth(recent5xxCount: number, isHttpsRequest: boolean) {
-  const dbPath = path.resolve(process.cwd(), 'nextnews.db');
+  const dbPath = DB_PATH;
   let dbOk = false;
   let dbLatencyMs = 0;
   let dbSizeBytes = 0;

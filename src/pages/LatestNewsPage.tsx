@@ -100,7 +100,6 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
   );
 
   useEffect(() => {
-    document.title = t('সর্বশেষ সংবাদ লাইভ ফিড | NEXT NEWS BD', 'Latest News Live Feed | NEXT NEWS BD');
     void fetchFeed(1, false);
   }, [fetchFeed, t]);
 

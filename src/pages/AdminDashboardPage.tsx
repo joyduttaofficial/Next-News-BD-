@@ -28,6 +28,7 @@ import {
   Plus,
   RefreshCw,
   Rss,
+  Search,
   Settings,
   Shield,
   Sparkles,
@@ -51,6 +52,7 @@ import {
 } from '../components/admin/AdminOperationsTabs';
 import { AdminWebsiteContentTab } from '../components/admin/AdminWebsiteContentTab';
 import { BangladeshMapSvg } from '../components/admin/BangladeshMapSvg';
+import { SeoPanel } from '../components/admin/SeoPanel';
 import { PublisherLogoSlider } from '../components/PublisherLogoSlider';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
@@ -100,6 +102,7 @@ type AdminTab =
   | 'health'
   | 'backups'
   | 'integrations'
+  | 'seo'
   | 'settings';
 
 interface ReaderActivityPayload {
@@ -446,6 +449,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     { id: 'analytics', group: 'Growth & Ads', label: t('ভিজিটর অ্যানালিটিক্স', 'Visitor Analytics'), icon: <BarChart3 className="w-4 h-4" />, show: canAccess('analytics:read') },
     { id: 'ads', group: 'Growth & Ads', label: t('বিজ্ঞাপন ও আয়', 'Ads & Revenue'), icon: <Megaphone className="w-4 h-4" />, show: canAccess('ads:read') },
     { id: 'marketing', group: 'Growth & Ads', label: t('মার্কেটিং ও ইউটিএম', 'Marketing & UTM'), icon: <Globe className="w-4 h-4" />, show: canAccess('marketing:read') },
+    { id: 'seo', group: 'Growth & Ads', label: t('SEO ও গুগল র‍্যাংকিং', 'SEO & Google Ranking'), icon: <Search className="w-4 h-4" />, show: canAccess('settings:read') },
     { id: 'contacts', group: 'Growth & Ads', label: t('যোগাযোগ ইনবক্স', 'Contact Inbox'), icon: <Inbox className="w-4 h-4" />, show: canAccess('*') || canAccess('settings:read') },
 
     { id: 'users', group: 'Governance', label: t('স্টাফ ও ১১টি রোল', 'Staff & 11 Roles'), icon: <Users className="w-4 h-4" />, show: canAccess('*') },
@@ -3029,6 +3033,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             </div>
           )}
+
+          {tab === 'seo' && <SeoPanel token={token} canWrite={canAccess('*')} notify={notify} />}
 
           {/* TAB 8: WEBSITE SETTINGS, SEO & CORRECTIONS */}
           {tab === 'settings' && settingsData && (

@@ -39,11 +39,25 @@ import {
 } from './src/server/rssCollector';
 import { seedInitialData } from './src/server/seed';
 import { buildOtpAuthUri, generateBase32Secret, verifyTotpCode } from './src/server/totp';
-import { escapeXml, getDhakaDateString, isAdWithinSchedule } from './src/shared/platformHelpers';
+import { getDhakaDateString, isAdWithinSchedule } from './src/shared/platformHelpers';
+import {
+  buildSeoForPath,
+  findRedirect,
+  getSiteUrl,
+  initSeoTables,
+  injectSeo,
+  newsSitemapXml,
+  recordNotFound,
+  robotsTxt,
+  rssXml,
+  sitemapXml,
+} from './src/server/seo';
+import { registerSeoAdminRoutes } from './src/server/seoAdmin';
 
 dotenv.config();
 
 initDatabase();
+initSeoTables();
 seedInitialData();
 
 const AD_UPLOAD_DIR = path.resolve(process.cwd(), 'public', 'ad-uploads');
@@ -169,52 +183,38 @@ app.get('/api/media/:id', (req, res) => {
   res.send(row.data);
 });
 
+registerSeoAdminRoutes(app);
+
 // ============================
-// PUBLIC SEO: SITEMAP & ROBOTS
+// PUBLIC SEO: SITEMAPS, FEEDS & ROBOTS
 // ============================
 app.get('/robots.txt', (req, res) => {
-  const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-  res.type('text/plain').send(
-    `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/admin/\nSitemap: ${baseUrl}/sitemap.xml\n`
-  );
+  res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(robotsTxt(getSiteUrl(req)));
 });
 
 app.get('/sitemap.xml', (req, res) => {
-  const siteUrlSetting = (
-    db.prepare("SELECT value FROM site_settings WHERE key = 'site_url'").get() as { value: string } | undefined
-  )?.value?.trim();
-  const baseUrl = (siteUrlSetting || process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-  const articles = db
-    .prepare("SELECT id, updated_at FROM articles WHERE status = 'published' ORDER BY published_at DESC LIMIT 200")
-    .all() as Array<{ id: string; updated_at: string }>;
-  const pubs = db
-    .prepare('SELECT slug FROM publishers WHERE is_active = 1 AND slug IS NOT NULL')
-    .all() as Array<{ slug: string }>;
-  const cats = db
-    .prepare("SELECT slug FROM categories WHERE is_visible = 1 AND slug NOT IN ('latest', 'top', 'districts')")
-    .all() as Array<{ slug: string }>;
+  res.type('application/xml').set('Cache-Control', 'public, max-age=600').send(sitemapXml(getSiteUrl(req)));
+});
 
-  const urls = [
-    `${baseUrl}/`,
-    `${baseUrl}/latest-news`,
-    `${baseUrl}/districts`,
-    `${baseUrl}/sources`,
-    `${baseUrl}/search`,
-    `${baseUrl}/about`,
-    `${baseUrl}/contact`,
-    `${baseUrl}/editorial-policy`,
-    `${baseUrl}/privacy`,
-    `${baseUrl}/terms`,
-    `${baseUrl}/advertise`,
-    ...cats.map((c) => `${baseUrl}/category/${c.slug}`),
-    ...pubs.map((p) => `${baseUrl}/publishers/${p.slug}`),
-    ...articles.map((a) => `${baseUrl}/article/${a.id}`),
-  ];
+app.get('/news-sitemap.xml', (req, res) => {
+  res.type('application/xml').set('Cache-Control', 'public, max-age=300').send(newsSitemapXml(getSiteUrl(req)));
+});
 
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
-    .map((u) => `  <url><loc>${escapeXml(u)}</loc></url>`)
-    .join('\n')}\n</urlset>`;
-  res.type('application/xml').send(xml);
+// Page SEO for in-app (client-side) navigation: same values the server renders.
+app.get('/api/public/seo', (req, res) => {
+  const base = getSiteUrl(req);
+  const seo = buildSeoForPath(base, String(req.query.path || '/').slice(0, 500));
+  res.set('Cache-Control', 'public, max-age=60').json({
+    title: seo.title,
+    description: seo.description,
+    canonical: seo.canonical,
+    image: seo.image,
+    noindex: Boolean(seo.noindex),
+  });
+});
+
+app.get(['/rss.xml', '/feed', '/rss'], (req, res) => {
+  res.type('application/rss+xml').set('Cache-Control', 'public, max-age=300').send(rssXml(getSiteUrl(req)));
 });
 
 // ============================
@@ -2363,18 +2363,55 @@ async function startServer() {
   const port = Number(process.env.PORT || 3000);
   const isProd = process.env.NODE_ENV === 'production';
 
+  // Every page response gets per-route SEO tags and crawlable HTML injected
+  // into index.html (see src/server/seo.ts).
+  const sendPage = (req: express.Request, res: express.Response, template: string) => {
+    if (req.path.startsWith('/api/')) {
+      res.status(404).json({ error: 'Not found' });
+      return;
+    }
+    const redirect = findRedirect(req.path);
+    if (redirect) {
+      const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+      res.redirect(redirect.status_code, redirect.to_url.includes('?') ? redirect.to_url : redirect.to_url + qs);
+      return;
+    }
+    const base = getSiteUrl(req);
+    const seo = buildSeoForPath(base, req.path);
+    if (seo.status === 404) {
+      try {
+        recordNotFound(req.path, req.get('referer'), req.get('user-agent'));
+      } catch {
+        // never block a page on logging
+      }
+    }
+    res
+      .status(seo.status)
+      .set('Content-Type', 'text/html; charset=utf-8')
+      .set('Cache-Control', 'public, max-age=60')
+      .send(injectSeo(template, seo, base));
+  };
+
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
     app.use(vite.middlewares);
+    app.get('*', async (req, res, next) => {
+      try {
+        const raw = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf-8');
+        const template = await vite.transformIndexHtml(req.originalUrl, raw);
+        sendPage(req, res, template);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    const template = fs.readFileSync(path.join(distPath, 'index.html'), 'utf-8');
+    app.use(express.static(distPath, { index: false, maxAge: '7d' }));
+    app.get('*', (req, res) => sendPage(req, res, template));
   }
 
   const httpServer = app.listen(port, '0.0.0.0', () => {

@@ -1,7 +1,62 @@
 import Database from 'better-sqlite3';
+import fs from 'fs';
 import path from 'path';
 
-const DB_PATH = path.resolve(process.cwd(), 'nextnews.db');
+/**
+ * Where the SQLite database lives.
+ *
+ * Hostinger runs every deploy from a fresh folder
+ * (…/hbuilds/versions/<build-id>/nodejs), so a database inside the project
+ * folder would be replaced by the copy committed to git on every deploy,
+ * losing admin accounts, collected news and SEO settings. In that layout the
+ * database is kept in a persistent folder next to hbuilds instead. Set
+ * DATABASE_PATH to choose the location explicitly.
+ */
+function resolveDbPath(): string {
+  const explicit = (process.env.DATABASE_PATH || '').trim();
+  if (explicit) return path.resolve(explicit);
+  const cwd = process.cwd();
+  const bundled = path.resolve(cwd, 'nextnews.db');
+  const m = cwd.match(/^(.*)[\\/]hbuilds[\\/]versions[\\/][^\\/]+[\\/]nodejs$/);
+  if (!m) return bundled;
+
+  const dataDir = path.join(m[1], 'nextnews-data');
+  const target = path.join(dataDir, 'nextnews.db');
+  if (fs.existsSync(target)) return target;
+
+  fs.mkdirSync(dataDir, { recursive: true });
+  // First start with persistent storage: carry over the most recently used
+  // database from earlier build folders, falling back to the bundled copy.
+  const versionsDir = path.join(m[1], 'hbuilds', 'versions');
+  let source = bundled;
+  let newest = 0;
+  try {
+    for (const dir of fs.readdirSync(versionsDir)) {
+      const candidate = path.join(versionsDir, dir, 'nodejs', 'nextnews.db');
+      if (candidate === bundled || !fs.existsSync(candidate)) continue;
+      const mtime = fs.statSync(candidate).mtimeMs;
+      if (mtime > newest) {
+        newest = mtime;
+        source = candidate;
+      }
+    }
+  } catch {
+    // no earlier versions readable
+  }
+  if (fs.existsSync(source)) {
+    // VACUUM INTO makes a consistent copy even if another process has it open.
+    const src = new Database(source, { readonly: true, fileMustExist: true });
+    try {
+      src.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+    } finally {
+      src.close();
+    }
+    console.log(`[db] Persistent database created at ${target} from ${source}`);
+  }
+  return target;
+}
+
+export const DB_PATH = resolveDbPath();
 
 export const db = new Database(DB_PATH);
 
