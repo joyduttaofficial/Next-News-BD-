@@ -163,11 +163,17 @@ export const ArticlePage: React.FC<ArticlePageProps> = ({ articleId, ads }) => {
     headline: article.title,
     datePublished: article.published_at,
     dateModified: article.updated_at,
+    image: article.image_url ? [article.image_url] : undefined,
+    author: {
+      '@type': 'Organization',
+      name: article.publisher_name,
+    },
     publisher: {
       '@type': 'Organization',
       name: article.publisher_name,
       url: article.publisher_website || article.original_url,
     },
+    mainEntityOfPage: window.location.href,
     isBasedOn: article.original_url,
     description: article.ai_summary || article.title,
   };

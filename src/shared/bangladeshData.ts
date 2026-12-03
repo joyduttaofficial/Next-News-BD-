@@ -4,6 +4,10 @@ export interface CategoryDef {
   nameBn: string;
   nameEn: string;
   showInTopNav?: boolean;
+  isVisible?: boolean;
+  displayOrder?: number;
+  seoTitle?: string;
+  seoDescription?: string;
 }
 
 export const NEWS_CATEGORIES: CategoryDef[] = [
@@ -149,20 +153,40 @@ export const RBAC_ROLES = [
   {
     id: 'super_admin',
     name: 'Super Admin',
-    description: 'Full unrestricted control over platform, staff, AI engine, security, and settings.',
+    description: 'Full unrestricted control over platform, staff, AI engine, security, backups, and settings.',
     permissions: ['*'],
   },
   {
     id: 'admin',
     name: 'Admin',
-    description: 'General platform management across news, publishers, and settings.',
-    permissions: ['news:read', 'news:write', 'news:approve', 'publishers:read', 'publishers:write', 'analytics:read', 'ads:read', 'settings:read'],
+    description: 'General platform management across news, publishers, website content, and operations.',
+    permissions: [
+      'news:read',
+      'news:write',
+      'news:approve',
+      'publishers:read',
+      'publishers:write',
+      'categories:write',
+      'about:write',
+      'media:read',
+      'media:write',
+      'analytics:read',
+      'ads:read',
+      'settings:read',
+      'health:read',
+    ],
+  },
+  {
+    id: 'chief_editor',
+    name: 'Chief Editor',
+    description: 'Lead newsroom editorial authority over breaking news, clusters, categories, and About/Editorial policy.',
+    permissions: ['news:read', 'news:write', 'news:approve', 'categories:write', 'about:write', 'media:read', 'media:write', 'ai:assist'],
   },
   {
     id: 'news_editor',
     name: 'News Editor',
     description: 'Review, edit permitted summaries, categorize, and manage breaking status.',
-    permissions: ['news:read', 'news:write', 'news:approve', 'ai:assist'],
+    permissions: ['news:read', 'news:write', 'news:approve', 'media:read', 'ai:assist'],
   },
   {
     id: 'news_reviewer',
@@ -171,28 +195,40 @@ export const RBAC_ROLES = [
     permissions: ['news:read', 'news:approve', 'ai:assist'],
   },
   {
+    id: 'publisher_manager',
+    name: 'Publisher Manager',
+    description: 'Onboard Bangladeshi & international publishers, verify priority sources, and manage logos.',
+    permissions: ['publishers:read', 'publishers:write', 'news:read', 'media:read', 'media:write'],
+  },
+  {
     id: 'source_manager',
     name: 'Source Manager',
-    description: 'Configure publishers, RSS/API feeds, licensing permissions, and ingestion health.',
-    permissions: ['publishers:read', 'publishers:write', 'news:read'],
+    description: 'Configure RSS/API feeds, licensing permissions, poll intervals, and ingestion health.',
+    permissions: ['publishers:read', 'publishers:write', 'news:read', 'health:read'],
   },
   {
     id: 'marketing_manager',
     name: 'Marketing Manager',
     description: 'Manage promotional banners, UTM links, SEO campaigns, and growth analytics.',
-    permissions: ['marketing:read', 'marketing:write', 'analytics:read'],
+    permissions: ['marketing:read', 'marketing:write', 'analytics:read', 'settings:read'],
   },
   {
     id: 'ad_manager',
     name: 'Advertisement Manager',
-    description: 'Manage ad placements, direct advertisers, sponsorship budgets, and revenue reports.',
-    permissions: ['ads:read', 'ads:write', 'analytics:read'],
+    description: 'Manage ad placements, direct advertisers, creative uploads, budgets, and revenue reports.',
+    permissions: ['ads:read', 'ads:write', 'media:read', 'media:write', 'analytics:read'],
   },
   {
     id: 'analytics_manager',
     name: 'Analytics Manager',
-    description: 'Inspect real-time visitor intelligence, division maps, and export CSV reports.',
+    description: 'Inspect real-time visitor intelligence, division maps, daily reports, and export CSV reports.',
     permissions: ['analytics:read', 'analytics:export'],
+  },
+  {
+    id: 'tech_admin',
+    name: 'Technical Administrator',
+    description: 'Monitor system health, RSS worker jobs, media storage, and feed diagnostics.',
+    permissions: ['publishers:read', 'publishers:write', 'health:read', 'media:read', 'media:write', 'settings:read', 'analytics:read'],
   },
 ] as const;
 

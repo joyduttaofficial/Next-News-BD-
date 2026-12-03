@@ -15,16 +15,19 @@ import {
   MapPin,
   Megaphone,
   Newspaper,
+  Phone,
   Quote,
   Radio,
   Send,
   ShieldCheck,
   Sparkles,
+  Star,
   UserCheck,
   Zap,
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { AD_SIZE_PRESETS } from '../shared/adHelpers';
+import { getPortraitCropClass } from '../shared/platformHelpers';
 import type { PublicBootstrapData } from '../types/news';
 import { getAnalyticsConsent, navigateTo, setAnalyticsConsent, trackLinkClick } from '../utils/clientApi';
 
@@ -77,6 +80,12 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
   });
   const [faqLang, setFaqLang] = useState<'bn' | 'en'>(lang);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'priority'>('all');
+
+  const [contactForm, setContactForm] = useState({ name: '', email: '', subject: '', message: '' });
+  const [contactSending, setContactSending] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
+  const [contactSuccessId, setContactSuccessId] = useState<string | null>(null);
 
   useEffect(() => {
     setFaqLang(lang);
@@ -113,28 +122,65 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
   };
 
   if (page === 'sources') {
+    const sortedPublishers = [...data.publishers].sort(
+      (a, b) => Number(b.is_priority || 0) - Number(a.is_priority || 0)
+    );
+    const priorityCount = sortedPublishers.filter((p) => Number(p.is_priority || 0) === 1).length;
+    const filteredPubs =
+      sourceFilter === 'priority'
+        ? sortedPublishers.filter((p) => Number(p.is_priority || 0) === 1)
+        : sortedPublishers;
+
     return (
       <main className="max-w-5xl mx-auto px-4 py-10 space-y-6">
-        <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
-            {t('সংবাদ সূত্র ডিরেক্টরি ও প্রকাশক পার্টনারশিপ', 'Publisher Directory & Source Partnerships')}
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            {t(
-              'NEXT NEWS BD কেবল অনুমোদিত RSS/API ফিডের মাধ্যমে শিরোনাম, মেটাডাটা ও সংক্ষিপ্ত সারসংক্ষেপ সংগ্রহ করে এবং পাঠককে মূল প্রকাশকের ওয়েবসাইটে পাঠায়।',
-              'NEXT NEWS BD aggregates headlines, metadata, and brief summaries via authorized RSS/API feeds and routes readers to original publisher websites.'
-            )}
-          </p>
+        <div className="border-b border-slate-200 dark:border-slate-800 pb-4 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
+              {t('সংবাদ সূত্র ডিরেক্টরি ও প্রকাশক পার্টনারশিপ', 'Publisher Directory & Source Partnerships')}
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+              {t(
+                'NEXT NEWS BD কেবল অনুমোদিত RSS/API ফিডের মাধ্যমে শিরোনাম, মেটাডাটা ও সংক্ষিপ্ত সারসংক্ষেপ সংগ্রহ করে এবং পাঠককে মূল প্রকাশকের ওয়েবসাইটে পাঠায়।',
+                'NEXT NEWS BD aggregates headlines, metadata, and brief summaries via authorized RSS/API feeds and routes readers to original publisher websites.'
+              )}
+            </p>
+          </div>
+          <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setSourceFilter('all')}
+              className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                sourceFilter === 'all' ? 'bg-[var(--brand-primary)] text-white' : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {t(`সকল (${num(sortedPublishers.length)})`, `All (${num(sortedPublishers.length)})`)}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceFilter('priority')}
+              className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                sourceFilter === 'priority' ? 'bg-[var(--brand-accent)] text-white' : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Star className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t(`শীর্ষ ১০ (${num(priorityCount)})`, `Top 10 Priority (${num(priorityCount)})`)}</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {data.publishers.map((pub) => {
+          {filteredPubs.map((pub) => {
             const showLogo = Boolean(pub.logo_url && !brokenLogos[pub.id]);
             const displayName = lang === 'en' ? `${pub.name} (${pub.name_bn})` : `${pub.name_bn} (${pub.name})`;
+            const isPriority = Number(pub.is_priority || 0) === 1;
             return (
               <div
                 key={pub.id}
-                className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg flex gap-4 items-start"
+                className={`p-5 bg-white dark:bg-slate-900 border rounded-lg flex gap-4 items-start ${
+                  isPriority
+                    ? 'border-amber-300/80 dark:border-amber-800/60 shadow-xs'
+                    : 'border-slate-200 dark:border-slate-800'
+                }`}
               >
                 <div className="w-12 h-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-white flex items-center justify-center shrink-0 overflow-hidden p-1.5">
                   {showLogo ? (
@@ -146,14 +192,22 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
                       className="w-full h-full object-contain"
                     />
                   ) : (
-                    <Newspaper className="w-5 h-5 text-[#C8102E]" aria-hidden="true" />
+                    <Newspaper className="w-5 h-5 text-[var(--brand-accent)]" aria-hidden="true" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white truncate">
-                      {displayName}
-                    </h2>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h2 className="text-base font-bold text-slate-900 dark:text-white truncate">
+                        {displayName}
+                      </h2>
+                      {isPriority && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                          <Star className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
+                          <span>{t('শীর্ষ', 'Top 10')}</span>
+                        </span>
+                      )}
+                    </div>
                     <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                       {pub.connection_health === 'healthy' ? t('সচল ফিড', 'Healthy') : pub.connection_health}
                     </span>
@@ -174,7 +228,7 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
                         e.preventDefault();
                         navigateTo(`/publishers/${pub.slug || pub.id}`);
                       }}
-                      className="text-xs font-bold text-[#0B192C] dark:text-slate-200 hover:text-[#C8102E] underline"
+                      className="text-xs font-bold text-[var(--brand-primary)] dark:text-slate-200 hover:text-[var(--brand-accent)] underline"
                     >
                       {t('সংবাদ পাতা দেখুন →', 'View Publisher Feed →')}
                     </a>
@@ -188,7 +242,7 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
                           publisherId: pub.id,
                         })
                       }
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#C8102E] hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--brand-accent)] hover:underline"
                     >
                       <span>{t('মূল ওয়েবসাইট ভিজিট করুন', 'Visit Original Site')}</span>
                       <ExternalLink className="w-3 h-3" />
@@ -910,35 +964,121 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
 
     const activeFaqs = faqLang === 'en' ? faqsEn : faqsBn;
 
+    const aboutSectionsList = (data.aboutSections || [])
+      .filter((sec) => sec.is_visible)
+      .sort((a, b) => a.display_order - b.display_order);
+    const sectionByKey = new Map(aboutSectionsList.map((s) => [s.section_key, s]));
+    const heroSection = sectionByKey.get('hero');
+    const missionSection = sectionByKey.get('mission');
+    const commitmentSection = sectionByKey.get('commitment');
+    const poweredBySection = sectionByKey.get('powered_by');
+    const customSections = aboutSectionsList.filter(
+      (s) => !['hero', 'mission', 'commitment', 'powered_by'].includes(s.section_key)
+    );
+
+    const founder = data.founderProfile;
+    const founderEnabled = founder ? founder.is_enabled : true;
+    const frameClass =
+      founder?.frame_style === 'circle'
+        ? 'rounded-full'
+        : founder?.frame_style === 'square'
+          ? 'rounded-none'
+          : 'rounded-2xl';
+    const founderNameDisplay = founder
+      ? lang === 'en'
+        ? founder.full_name || 'Joy Dutta'
+        : `${founder.full_name_bn || 'জয় দত্ত'} (${founder.full_name || 'Joy Dutta'})`
+      : t('জয় দত্ত (Joy Dutta)', 'Joy Dutta');
+    const founderDesignationDisplay = founder
+      ? lang === 'en'
+        ? founder.designation
+        : founder.designation_bn
+      : t('প্রতিষ্ঠাতা ও প্রধান নির্মাতা, Next News BD', 'Founder & Lead Creator, Next News BD');
+    const founderBioDisplay = founder
+      ? lang === 'en'
+        ? founder.detailed_bio || founder.short_bio
+        : founder.detailed_bio_bn || founder.short_bio_bn
+      : t(
+          'প্রযুক্তি ও ডিজিটাল গণমাধ্যমের সমন্বয়ে বাংলাদেশের পাঠকদের জন্য একটি স্মার্ট, স্বচ্ছ ও আধুনিক সংবাদ প্ল্যাটফর্ম গড়ে তোলার স্বপ্ন থেকে Next News BD উদ্ভাবন করেছেন জয় দত্ত।',
+          'Driven by the vision of building a smart, transparent, and modern digital journalism gateway for Bangladesh, Joy Dutta founded Next News BD.'
+        );
+    const founderBackgroundDisplay = founder
+      ? lang === 'en'
+        ? founder.background
+        : founder.background_bn
+      : t('উদ্যোক্তা ও প্রতিষ্ঠাতা · মডার্ন ইনোভিক্স (এপ্রিল ২০২৩)', 'Founder & Entrepreneur · Modern Innovix (Est. April 2023)');
+    const founderVisionDisplay = founder
+      ? lang === 'en'
+        ? founder.vision
+        : founder.vision_bn
+      : '';
+
     return (
       <main className="max-w-5xl mx-auto px-4 py-8 sm:py-10 space-y-10">
-        {/* Editorial Hero Banner */}
-        <section className="rounded-xl bg-gradient-to-br from-[#0B192C] via-[#12243d] to-[#1a1834] text-white p-6 sm:p-9 border border-slate-800 shadow-sm space-y-4">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-rose-300 tracking-wide">
-            <Newspaper className="w-4 h-4 text-[#C8102E]" aria-hidden="true" />
-            <span>{t('আমাদের সম্পর্কে (About Next News BD)', 'About Next News BD')}</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold leading-tight">
-            {t(
-              'তথ্যের নতুন দিগন্ত: দ্রুত, নির্ভুল ও যাচাইকৃত সংবাদের আধুনিক প্ল্যাটফর্ম',
-              'A New Horizon in Information: Fast, Accurate & Verified News Platform'
+        {/* Editorial Hero Banner (Dynamic from Super Admin About Us studio) */}
+        {heroSection !== undefined ? (
+          <section className="rounded-xl bg-gradient-to-br from-[#0B192C] via-[#12243d] to-[#1a1834] text-white p-6 sm:p-9 border border-slate-800 shadow-sm space-y-4">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-rose-300 tracking-wide">
+              <Newspaper className="w-4 h-4 text-[var(--brand-accent)]" aria-hidden="true" />
+              <span>{t('আমাদের সম্পর্কে (About Next News BD)', 'About Next News BD')}</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold leading-tight">
+              {lang === 'en' ? heroSection.title_en : heroSection.title_bn}
+            </h1>
+            <div className="space-y-3 text-sm sm:text-base text-slate-200 leading-relaxed max-w-4xl">
+              <p>{lang === 'en' ? heroSection.body_en : heroSection.body_bn}</p>
+              {missionSection && (
+                <p className="text-slate-300">
+                  <strong className="text-white">
+                    {lang === 'en' ? missionSection.title_en : missionSection.title_bn}:{' '}
+                  </strong>
+                  {lang === 'en' ? missionSection.body_en : missionSection.body_bn}
+                </p>
+              )}
+            </div>
+          </section>
+        ) : (
+          <section className="rounded-xl bg-gradient-to-br from-[#0B192C] via-[#12243d] to-[#1a1834] text-white p-6 sm:p-9 border border-slate-800 shadow-sm space-y-4">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-rose-300 tracking-wide">
+              <Newspaper className="w-4 h-4 text-[var(--brand-accent)]" aria-hidden="true" />
+              <span>{t('আমাদের সম্পর্কে (About Next News BD)', 'About Next News BD')}</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold leading-tight">
+              {t(
+                'তথ্যের নতুন দিগন্ত: দ্রুত, নির্ভুল ও যাচাইকৃত সংবাদের আধুনিক প্ল্যাটফর্ম',
+                'A New Horizon in Information: Fast, Accurate & Verified News Platform'
+              )}
+            </h1>
+            {missionSection && (
+              <p className="text-sm sm:text-base text-slate-200 leading-relaxed max-w-4xl">
+                {lang === 'en' ? missionSection.body_en : missionSection.body_bn}
+              </p>
             )}
-          </h1>
-          <div className="space-y-3 text-sm sm:text-base text-slate-200 leading-relaxed max-w-4xl">
-            <p>
-              {t(
-                'বর্তমান ডিজিটাল যুগে প্রতিদিন অসংখ্য তথ্যের ভিড়ে আসল ও নির্ভরযোগ্য সংবাদ খুঁজে পাওয়া বেশ চ্যালেঞ্জিং। পাঠকদের এই সমস্যার আধুনিক ও প্রযুক্তিগত সমাধান হিসেবে যাত্রা শুরু করেছে Next News BD (নেক্সট নিউজ বিডি)। এটি বাংলাদেশের অন্যতম আধুনিক, কৃত্রিম বুদ্ধিমত্তা (AI) ও স্মার্ট অ্যালগরিদম-নির্ভর রিয়েল-টাইম নিউজ অ্যাগ্রিগেটর এবং ডিজিটাল মিডিয়া প্ল্যাটফর্ম।',
-                'In today’s digital era, finding accurate and trustworthy reporting amid constant information overload is challenging. Next News BD was launched as a modern technological solution—serving as Bangladesh’s AI and smart-algorithm-powered real-time news aggregator and digital media intelligence platform.'
-              )}
-            </p>
-            <p className="text-slate-300">
-              {t(
-                'আমাদের মূল লক্ষ্য হলো—দেশের শীর্ষস্থানীয় ও বিশ্বস্ত সংবাদমাধ্যমগুলোর সর্বশেষ খবর এক ছাতার নিচে নিয়ে আসা, যাতে পাঠককে আলাদা আলাদা ওয়েবসাইটে ঘুরে সময় নষ্ট করতে না হয়।',
-                'Our core mission is to bring together breaking and verified journalism from Bangladesh’s leading trusted media houses under one roof, so readers never have to waste time hopping across separate websites.'
-              )}
-            </p>
-          </div>
-        </section>
+          </section>
+        )}
+
+        {/* Custom Super Admin About Sections (if added) */}
+        {customSections.length > 0 && (
+          <section
+            className={`grid grid-cols-1 gap-4 ${
+              customSections.length % 3 === 0 ? 'md:grid-cols-3' : 'md:grid-cols-2'
+            }`}
+          >
+            {customSections.map((sec) => (
+              <div
+                key={sec.id}
+                className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2 shadow-xs"
+              >
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                  {lang === 'en' ? sec.title_en : sec.title_bn}
+                </h2>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                  {lang === 'en' ? sec.body_en : sec.body_bn}
+                </p>
+              </div>
+            ))}
+          </section>
+        )}
 
         {/* Section 1: Why Next News BD Stands Out (6 Cards) */}
         <section aria-label={t('কেন Next News BD আলাদা', 'Why Next News BD Stands Out')} className="space-y-5">
@@ -971,21 +1111,21 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
             <button
               type="button"
               onClick={() => navigateTo('/sources')}
-              className="px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[#0B192C] dark:text-white hover:bg-[#C8102E] hover:text-white transition-colors"
+              className="px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[var(--brand-primary)] dark:text-white hover:bg-[var(--brand-accent)] hover:text-white transition-colors"
             >
               {t('সংবাদ সূত্র ডিরেক্টরি দেখুন →', 'Explore Publisher Directory →')}
             </button>
             <button
               type="button"
               onClick={() => navigateTo('/districts')}
-              className="px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[#0B192C] dark:text-white hover:bg-[#C8102E] hover:text-white transition-colors"
+              className="px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[var(--brand-primary)] dark:text-white hover:bg-[var(--brand-accent)] hover:text-white transition-colors"
             >
               {t('৬৪ জেলার সংবাদ দেখুন →', 'Browse 64 Districts News →')}
             </button>
             <button
               type="button"
               onClick={() => navigateTo('/corrections')}
-              className="px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[#0B192C] dark:text-white hover:bg-[#C8102E] hover:text-white transition-colors"
+              className="px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[var(--brand-primary)] dark:text-white hover:bg-[var(--brand-accent)] hover:text-white transition-colors"
             >
               {t('সংশোধন ও অভিযোগ কেন্দ্র →', 'Corrections & Claims Desk →')}
             </button>
@@ -1016,7 +1156,7 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
                 className="p-4 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2"
               >
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[#0B192C] text-white text-xs font-bold font-mono-tabular">
+                  <span className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[var(--brand-primary)] text-white text-xs font-bold font-mono-tabular">
                     {step.numLabel}
                   </span>
                   {step.icon}
@@ -1028,127 +1168,210 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
           </div>
         </section>
 
-        {/* Section 3: Founder & Powered By (Modern Innovix) */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Founder Card (5 cols) */}
-          <div className="lg:col-span-5 p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4 flex flex-col justify-between shadow-xs">
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-2 text-xs font-bold text-[#C8102E]">
-                <UserCheck className="w-4 h-4" aria-hidden="true" />
-                <span>{t('প্রতিষ্ঠাতা ও কারিগরি নির্মাতা', 'Founder & Lead Architect')}</span>
-              </div>
-              <div>
-                <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                  {t('জয় দত্ত (Joy Dutta)', 'Joy Dutta')}
-                </h2>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 italic mt-0.5">
-                  {t('প্রতিষ্ঠাতা ও প্রধান নির্মাতা, Next News BD', 'Founder & Lead Creator, Next News BD')}
-                </p>
-              </div>
-              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                {t(
-                  'প্রযুক্তি ও ডিজিটাল গণমাধ্যমের সমন্বয়ে বাংলাদেশের পাঠকদের জন্য একটি স্মার্ট, স্বচ্ছ ও আধুনিক সংবাদ প্ল্যাটফর্ম গড়ে তোলার স্বপ্ন থেকে Next News BD উদ্ভাবন করেছেন জয় দত্ত। তথ্যপ্রযুক্তির সঠিক ব্যবহারের মাধ্যমে সংবাদ পাঠের অভিজ্ঞতাকে আরও সহজ, দ্রুত ও বিশ্বাসযোগ্য করে তোলাই তাঁর মূল লক্ষ্য।',
-                  'Driven by the vision of building a smart, transparent, and modern digital journalism gateway for Bangladesh, Joy Dutta founded Next News BD—leveraging clean technology to make verified news reading faster, simpler, and more reliable.'
-                )}
-              </p>
-            </div>
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-              {t('উদ্যোক্তা ও প্রতিষ্ঠাতা · মডার্ন ইনোভিক্স (এপ্রিল ২০২৩)', 'Founder & Entrepreneur · Modern Innovix (Est. April 2023)')}
-            </div>
-          </div>
+        {/* Section 3: Dynamic Founder Profile & Powered By (Modern Innovix) */}
+        {(founderEnabled || poweredBySection) && (
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {founderEnabled && (
+              <div
+                className={`${
+                  poweredBySection ? 'lg:col-span-5' : 'lg:col-span-12'
+                } p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4 flex flex-col justify-between shadow-xs`}
+              >
+                <div className="space-y-4">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold text-[var(--brand-accent)]">
+                    <UserCheck className="w-4 h-4" aria-hidden="true" />
+                    <span>{t('প্রতিষ্ঠাতা ও কারিগরি নির্মাতা', 'Founder & Lead Architect')}</span>
+                  </div>
 
-          {/* Powered By: Modern Innovix Card (7 cols) */}
-          <div className="lg:col-span-7 p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4 shadow-xs">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#C8102E]">
-              <Building2 className="w-4 h-4" aria-hidden="true" />
-              <span>{t('কারিগরি সহযোগিতায় (Powered By): মডার্ন ইনোভিক্স (Modern Innovix)', 'Powered By: Modern Innovix')}</span>
-            </div>
-            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-              {t(
-                'Next News BD প্ল্যাটফর্মটির সম্পূর্ণ সফটওয়্যার আর্কিটেকচার, রিয়েল-টাইম ডেটা ইঞ্জিন, ইউজার ইন্টারফেস ডিজাইন এবং ক্লাউড অবকাঠামো তৈরি ও পরিচালনা করছে বাংলাদেশের প্রতিশ্রুতিশীল প্রযুক্তি প্রতিষ্ঠান মডার্ন ইনোভিক্স (Modern Innovix)।',
-                'The complete software architecture, real-time aggregation engine, user interface design, and cloud infrastructure of Next News BD are engineered and operated by Modern Innovix.'
-              )}
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-slate-950/60 p-4 rounded-lg border border-slate-200 dark:border-slate-800">
-              <div>
-                <span className="font-bold text-slate-900 dark:text-white block">{t('প্রতিষ্ঠা ও নেতৃত্ব:', 'Founded & Led By:')}</span>
-                <span className="text-slate-600 dark:text-slate-400">
-                  {t('এপ্রিল ২০২৩ · উদ্যোক্তা জয় দত্ত', 'April 2023 · Founded by Joy Dutta')}
-                </span>
-              </div>
-              <div>
-                <span className="font-bold text-slate-900 dark:text-white block">{t('প্রধান কার্যালয়:', 'Headquarters:')}</span>
-                <span className="text-slate-600 dark:text-slate-400">
-                  {t('রেল রোড, যশোর, বাংলাদেশ (Rail Road, Jashore)', 'Rail Road, Jashore, Bangladesh')}
-                </span>
-              </div>
-              <div className="sm:col-span-2">
-                <span className="font-bold text-slate-900 dark:text-white block">{t('মূল লক্ষ্য ও মূল্যবোধ:', 'Core Motto & Values:')}</span>
-                <span className="text-slate-700 dark:text-slate-300 italic">
-                  {t('"আমরা যা প্রতিশ্রুতি দিই, তা-ই বাস্তবায়ন করি"', '"We deliver everything we promise"')}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div>
-                <h3 className="font-bold text-slate-900 dark:text-white mb-2">
-                  {t('বিশেষত্ব ও সেবাসমূহ', 'Core Services & Expertise')}
-                </h3>
-                <ul className="space-y-1.5 text-slate-600 dark:text-slate-400">
-                  {innovixServices.map((srv) => (
-                    <li key={srv} className="flex items-start gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#C8102E] shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>{srv}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900 dark:text-white mb-2">
-                  {t('প্রযুক্তিগত সক্ষমতা', 'Engineering Stack')}
-                </h3>
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-2.5">
-                  {t(
-                    'আধুনিক প্রোগ্রামিং ও সার্ভার প্রযুক্তি ব্যবহার করে উচ্চগতির, নিরাপদ ও স্কেলেবল ডিজিটাল সল্যুশন তৈরি:',
-                    'Building fast, secure, and scalable digital platforms using modern software and cloud stacks:'
-                  )}
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {techStack.map((tech) => (
-                    <span
-                      key={tech}
-                      className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px] text-slate-800 dark:text-slate-200"
+                  <div className="flex items-center gap-4">
+                    <div
+                      className={`w-24 h-24 shrink-0 overflow-hidden border-2 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center ${frameClass}`}
                     >
-                      {tech}
+                      {founder?.image_url ? (
+                        <img
+                          src={founder.image_url}
+                          alt={founder.image_alt || founderNameDisplay}
+                          className={`w-full h-full object-cover ${getPortraitCropClass(founder.crop_position)}`}
+                        />
+                      ) : (
+                        <span className="font-display text-2xl font-extrabold text-[var(--brand-primary)] dark:text-white">
+                          {(founder?.full_name || 'JD')
+                            .split(' ')
+                            .slice(0, 2)
+                            .map((w) => w[0])
+                            .join('')
+                            .toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-xl font-extrabold text-slate-900 dark:text-white leading-snug">
+                        {founderNameDisplay}
+                      </h2>
+                      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 italic mt-0.5">
+                        {founderDesignationDisplay}
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                    {founderBioDisplay}
+                  </p>
+
+                  {founderVisionDisplay && (
+                    <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 italic">
+                      “{founderVisionDisplay}”
+                    </div>
+                  )}
+
+                  {founder?.social_links && (
+                    <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+                      {founder.social_links.linkedin && /^https?:\/\//i.test(founder.social_links.linkedin) && (
+                        <a
+                          href={founder.social_links.linkedin}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[var(--brand-primary)] dark:text-slate-200 hover:text-[var(--brand-accent)] underline"
+                        >
+                          LinkedIn
+                        </a>
+                      )}
+                      {founder.social_links.facebook && /^https?:\/\//i.test(founder.social_links.facebook) && (
+                        <a
+                          href={founder.social_links.facebook}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[var(--brand-primary)] dark:text-slate-200 hover:text-[var(--brand-accent)] underline"
+                        >
+                          Facebook
+                        </a>
+                      )}
+                      {founder.social_links.x && /^https?:\/\//i.test(founder.social_links.x) && (
+                        <a
+                          href={founder.social_links.x}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[var(--brand-primary)] dark:text-slate-200 hover:text-[var(--brand-accent)] underline"
+                        >
+                          X
+                        </a>
+                      )}
+                      {founder.social_links.website && /^https?:\/\//i.test(founder.social_links.website) && (
+                        <a
+                          href={founder.social_links.website}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[var(--brand-primary)] dark:text-slate-200 hover:text-[var(--brand-accent)] underline"
+                        >
+                          {t('ওয়েবসাইট', 'Website')}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {founderBackgroundDisplay && (
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+                    {founderBackgroundDisplay}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {poweredBySection !== undefined && (
+              <div
+                className={`${
+                  founderEnabled ? 'lg:col-span-7' : 'lg:col-span-12'
+                } p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4 shadow-xs`}
+              >
+                <div className="inline-flex items-center gap-2 text-xs font-bold text-[var(--brand-accent)]">
+                  <Building2 className="w-4 h-4" aria-hidden="true" />
+                  <span>{lang === 'en' ? poweredBySection.title_en : poweredBySection.title_bn}</span>
+                </div>
+                <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                  {lang === 'en' ? poweredBySection.body_en : poweredBySection.body_bn}
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-slate-950/60 p-4 rounded-lg border border-slate-200 dark:border-slate-800">
+                  <div>
+                    <span className="font-bold text-slate-900 dark:text-white block">{t('প্রতিষ্ঠা ও নেতৃত্ব:', 'Founded & Led By:')}</span>
+                    <span className="text-slate-600 dark:text-slate-400">
+                      {t('এপ্রিল ২০২৩ · উদ্যোক্তা জয় দত্ত', 'April 2023 · Founded by Joy Dutta')}
                     </span>
-                  ))}
+                  </div>
+                  <div>
+                    <span className="font-bold text-slate-900 dark:text-white block">{t('প্রধান কার্যালয়:', 'Headquarters:')}</span>
+                    <span className="text-slate-600 dark:text-slate-400">
+                      {t('রেল রোড, যশোর, বাংলাদেশ (Rail Road, Jashore)', 'Rail Road, Jashore, Bangladesh')}
+                    </span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="font-bold text-slate-900 dark:text-white block">{t('মূল লক্ষ্য ও মূল্যবোধ:', 'Core Motto & Values:')}</span>
+                    <span className="text-slate-700 dark:text-slate-300 italic">
+                      {t('"আমরা যা প্রতিশ্রুতি দিই, তা-ই বাস্তবায়ন করি"', '"We deliver everything we promise"')}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <h3 className="font-bold text-slate-900 dark:text-white mb-2">
+                      {t('বিশেষত্ব ও সেবাসমূহ', 'Core Services & Expertise')}
+                    </h3>
+                    <ul className="space-y-1.5 text-slate-600 dark:text-slate-400">
+                      {innovixServices.map((srv) => (
+                        <li key={srv} className="flex items-start gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[var(--brand-accent)] shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{srv}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-900 dark:text-white mb-2">
+                      {t('প্রযুক্তিগত সক্ষমতা', 'Engineering Stack')}
+                    </h3>
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-2.5">
+                      {t(
+                        'আধুনিক প্রোগ্রামিং ও সার্ভার প্রযুক্তি ব্যবহার করে উচ্চগতির, নিরাপদ ও স্কেলেবল ডিজিটাল সল্যুশন তৈরি:',
+                        'Building fast, secure, and scalable digital platforms using modern software and cloud stacks:'
+                      )}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {techStack.map((tech) => (
+                        <span
+                          key={tech}
+                          className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px] text-slate-800 dark:text-slate-200"
+                        >
+                          {tech}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
+            )}
+          </section>
+        )}
 
         {/* Section 4: Commitment Pledge */}
-        <section className="p-6 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/60 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#C8102E]">
-            <Quote className="w-4 h-4" aria-hidden="true" />
-            <span>{t('আমাদের অঙ্গীকার', 'Our Commitment')}</span>
-          </div>
-          <blockquote className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white italic leading-relaxed">
-            {t(
-              '"সঠিক তথ্য সবার অধিকার। প্রযুক্তির সর্বোচ্চ ব্যবহারের মাধ্যমে আমরা বাংলাদেশের প্রতিটি মানুষের কাছে দ্রুততম সময়ে সত্য, নিরপেক্ষ ও যাচাইকৃত সংবাদ পৌঁছে দিতে প্রতিশ্রুতিবদ্ধ।"',
-              '"Accurate information is everyone’s right. Through modern technology, we are committed to delivering fast, impartial, and verified news to every reader across Bangladesh."'
-            )}
-          </blockquote>
-        </section>
+        {commitmentSection !== undefined && (
+          <section className="p-6 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/60 space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-[var(--brand-accent)]">
+              <Quote className="w-4 h-4" aria-hidden="true" />
+              <span>{lang === 'en' ? commitmentSection.title_en : commitmentSection.title_bn}</span>
+            </div>
+            <blockquote className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white italic leading-relaxed">
+              {lang === 'en' ? commitmentSection.body_en : commitmentSection.body_bn}
+            </blockquote>
+          </section>
+        )}
 
         {/* Section 5: Bilingual Interactive FAQ (বাংলা & English) */}
         <section aria-label={t('সাধারণ জিজ্ঞাসাসমূহ (FAQ)', 'Frequently Asked Questions (FAQ)')} className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
             <div className="flex items-center gap-2">
-              <HelpCircle className="w-5 h-5 text-[#C8102E]" aria-hidden="true" />
+              <HelpCircle className="w-5 h-5 text-[var(--brand-accent)]" aria-hidden="true" />
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">
                 {faqLang === 'en'
                   ? 'Frequently Asked Questions (FAQ)'
@@ -1164,7 +1387,7 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
                   setOpenFaqIdx(0);
                 }}
                 className={`px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
-                  faqLang === 'bn' ? 'bg-[#0B192C] text-white' : 'text-slate-700 dark:text-slate-300'
+                  faqLang === 'bn' ? 'bg-[var(--brand-primary)] text-white' : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
                 বাংলা সংস্করণ
@@ -1176,7 +1399,7 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
                   setOpenFaqIdx(0);
                 }}
                 className={`px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
-                  faqLang === 'en' ? 'bg-[#0B192C] text-white' : 'text-slate-700 dark:text-slate-300'
+                  faqLang === 'en' ? 'bg-[var(--brand-primary)] text-white' : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
                 English Version
@@ -1203,7 +1426,7 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
                     </span>
                     <ChevronDown
                       className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
-                        isOpen ? 'rotate-180 text-[#C8102E]' : ''
+                        isOpen ? 'rotate-180 text-[var(--brand-accent)]' : ''
                       }`}
                       aria-hidden="true"
                     />
@@ -1222,9 +1445,203 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
         {/* Copyright & Attribution Bar */}
         <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
           {t(
-            '© ২০২৬ Next News BD | প্রতিষ্ঠাতা: জয় দত্ত | কারিগরি সহযোগিতায় (Powered By): মডার্ন ইনোভিক্স (Modern Innovix), যশোর, বাংলাদেশ।',
-            '© 2026 Next News BD | Founder: Joy Dutta | Powered By: Modern Innovix, Jashore, Bangladesh.'
+            data.settings?.footer_copyright_bn ||
+              '© ২০২৬ Next News BD | প্রতিষ্ঠাতা: জয় দত্ত | কারিগরি সহযোগিতায় (Powered By): মডার্ন ইনোভিক্স (Modern Innovix), যশোর, বাংলাদেশ।',
+            data.settings?.footer_copyright_en ||
+              '© 2026 Next News BD | Founder: Joy Dutta | Powered By: Modern Innovix, Jashore, Bangladesh.'
           )}
+        </div>
+      </main>
+    );
+  }
+
+  if (page === 'contact') {
+    const contactEmail = data.settings?.contact_email || 'editorial@nextnewsbd.com';
+    const contactPhone = data.settings?.contact_phone || '+880 1700-000000';
+    const officeAddress = t(
+      data.settings?.office_address_bn || 'রেল রোড, যশোর ও কারওয়ান বাজার মিডিয়া জোন, ঢাকা, বাংলাদেশ।',
+      data.settings?.office_address_en || 'Rail Road, Jashore & Karwan Bazar Media Zone, Dhaka, Bangladesh.'
+    );
+
+    const handleContactSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setContactSending(true);
+      setContactError(null);
+      setContactSuccessId(null);
+      try {
+        const res = await fetch('/api/contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(contactForm),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json.error || t('বার্তা পাঠানো যায়নি।', 'Failed to send message.'));
+        }
+        setContactSuccessId(json.id);
+        setContactForm({ name: '', email: '', subject: '', message: '' });
+      } catch (err) {
+        setContactError(err instanceof Error ? err.message : t('একটি ত্রুটি হয়েছে।', 'Something went wrong.'));
+      } finally {
+        setContactSending(false);
+      }
+    };
+
+    return (
+      <main className="max-w-5xl mx-auto px-4 py-10 space-y-8">
+        <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
+          <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
+            {t('আমাদের সাথে যোগাযোগ করুন', 'Contact NEXT NEWS BD')}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+            {t(
+              'সম্পাদকীয় মতামত, সংবাদ সূত্র যুক্তকরণ, বিজ্ঞাপন অথবা কারিগরি সহায়তার জন্য নিচের ফর্মে বার্তা পাঠান।',
+              'Reach out for editorial inquiries, publisher partnerships, technical feedback, or commercial questions.'
+            )}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-5 space-y-4">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <div className="flex items-start gap-3">
+                <Mail className="w-5 h-5 text-[var(--brand-accent)] shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <h2 className="text-xs font-bold uppercase text-slate-500">{t('ইমেইল ডেস্ক', 'Email Desk')}</h2>
+                  <a href={`mailto:${contactEmail}`} className="text-sm font-semibold text-slate-900 dark:text-white hover:underline">
+                    {contactEmail}
+                  </a>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <Phone className="w-5 h-5 text-[var(--brand-accent)] shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <h2 className="text-xs font-bold uppercase text-slate-500">{t('ফোন ও হেল্পলাইন', 'Phone & Helpline')}</h2>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white tabular-nums">{contactPhone}</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <MapPin className="w-5 h-5 text-[var(--brand-accent)] shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <h2 className="text-xs font-bold uppercase text-slate-500">{t('কার্যালয়', 'Office Address')}</h2>
+                  <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{officeAddress}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+              <p className="font-bold text-slate-800 dark:text-slate-200">
+                {t('দ্রুত লিংকসমূহ', 'Quick Routing')}
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/advertise')}
+                  className="px-3 py-1.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold hover:border-[var(--brand-accent)]"
+                >
+                  {t('বিজ্ঞাপন ফর্ম →', 'Ad Booking →')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/corrections')}
+                  className="px-3 py-1.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold hover:border-[var(--brand-accent)]"
+                >
+                  {t('সংশোধন ও অভিযোগ →', 'Corrections Desk →')}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleContactSubmit}
+            className="lg:col-span-7 p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4 shadow-xs"
+          >
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              {t('সরাসরি বার্তা পাঠান', 'Send a Direct Message')}
+            </h2>
+
+            {contactSuccessId && (
+              <div role="status" className="p-4 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  {t(
+                    `আপনার বার্তা সফলভাবে পাঠানো হয়েছে (রেফারেন্স আইডি: ${contactSuccessId})। আমাদের টিম শীঘ্রই উত্তর দেবে।`,
+                    `Your message has been delivered to our inbox (Reference ID: ${contactSuccessId}). Our desk will respond shortly.`
+                  )}
+                </span>
+              </div>
+            )}
+
+            {contactError && (
+              <div role="alert" className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
+                {contactError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="contact-name" className="block text-xs font-semibold mb-1">
+                  {t('আপনার নাম *', 'Your Name *')}
+                </label>
+                <input
+                  id="contact-name"
+                  required
+                  value={contactForm.name}
+                  onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg"
+                />
+              </div>
+              <div>
+                <label htmlFor="contact-email" className="block text-xs font-semibold mb-1">
+                  {t('ইমেইল ঠিকানা *', 'Email Address *')}
+                </label>
+                <input
+                  id="contact-email"
+                  type="email"
+                  required
+                  value={contactForm.email}
+                  onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="contact-subject" className="block text-xs font-semibold mb-1">
+                {t('বিষয়', 'Subject')}
+              </label>
+              <input
+                id="contact-subject"
+                value={contactForm.subject}
+                onChange={(e) => setContactForm({ ...contactForm, subject: e.target.value })}
+                placeholder={t('যেমন: প্রকাশক ফিড যুক্তকরণ / সাধারণ প্রশ্ন', 'e.g. Publisher Feed Partnership / Inquiry')}
+                className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="contact-message" className="block text-xs font-semibold mb-1">
+                {t('বিস্তারিত বার্তা *', 'Message *')}
+              </label>
+              <textarea
+                id="contact-message"
+                required
+                rows={4}
+                value={contactForm.message}
+                onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={contactSending}
+              className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-bold text-white bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] rounded-lg transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <Send className="w-4 h-4" aria-hidden="true" />
+              <span>{contactSending ? t('পাঠানো হচ্ছে...', 'Sending...') : t('বার্তা পাঠান', 'Send Message')}</span>
+            </button>
+          </form>
         </div>
       </main>
     );

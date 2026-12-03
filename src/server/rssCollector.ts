@@ -12,6 +12,7 @@ import {
   detectExplicitDistrict,
   evaluateEditorialGate,
 } from '../shared/newsIntelligence';
+import { inferTechEduSubtopic } from '../shared/platformHelpers';
 import { db } from './db';
 
 const rssParser = new Parser({
@@ -349,6 +350,7 @@ export async function collectFromPublisher(publisherId: string): Promise<Collect
       }
 
       const categoryId = inferCategoryFromText(`${title} ${rawSnippet}`, link, defaultCat);
+      const subtopic = inferTechEduSubtopic(categoryId, title, rawSnippet, link);
       const geo = detectExplicitDistrict(`${title} ${rawSnippet}`);
       const gate = evaluateEditorialGate({
         title,
@@ -390,11 +392,11 @@ export async function collectFromPublisher(publisherId: string): Promise<Collect
           id, slug, title, ai_summary, key_facts_json, entities_json,
           publisher_id, publisher_name, original_url,
           image_url, image_credit, image_source_type, image_caption, image_checked_at, image_broken,
-          language, category_id, division_id, district_id, cluster_id,
+          language, category_id, subtopic, division_id, district_id, cluster_id,
           event_date, published_at, updated_at, is_breaking, breaking_priority,
           is_featured, verification_status, confidence_score, review_reasons_json,
           status, reading_time_minutes, ai_labelled, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, 2, 0, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, 2, 0, ?)`
       ).run(
         id,
         slug,
@@ -412,6 +414,7 @@ export async function collectFromPublisher(publisherId: string): Promise<Collect
         imageInfo.imageUrl ? nowIso : null,
         pub.language,
         categoryId,
+        subtopic,
         geo.divisionId,
         geo.districtId,
         clusterId,
@@ -479,13 +482,26 @@ export async function collectFromPublisher(publisherId: string): Promise<Collect
 }
 
 let isBulkCollecting = false;
+let workerStartedAt: string | null = null;
+let lastWorkerHeartbeatAt: string | null = null;
+let lastBulkSyncAt: string | null = null;
 
-export async function collectAllActivePublishers(): Promise<CollectionRunSummary[]> {
+export function getWorkerStatusSnapshot() {
+  return {
+    isBulkCollecting,
+    startedAt: workerStartedAt,
+    lastHeartbeatAt: lastWorkerHeartbeatAt,
+    lastBulkSyncAt,
+  };
+}
+
+export async function collectAllActivePublishers(triggerType: 'auto' | 'manual' | 'startup' = 'manual'): Promise<CollectionRunSummary[]> {
   if (isBulkCollecting) return [];
   isBulkCollecting = true;
+  const startedMs = Date.now();
   try {
     const activePubs = db
-      .prepare('SELECT id FROM publishers WHERE is_active = 1 ORDER BY logo_display_order ASC')
+      .prepare('SELECT id FROM publishers WHERE is_active = 1 ORDER BY is_priority DESC, logo_display_order ASC')
       .all() as Array<{ id: string }>;
 
     const results: CollectionRunSummary[] = [];
@@ -495,6 +511,27 @@ export async function collectAllActivePublishers(): Promise<CollectionRunSummary
       const batchResults = await Promise.all(batch.map((p) => collectFromPublisher(p.id)));
       results.push(...batchResults);
     }
+
+    const insertedTotal = results.reduce((sum, r) => sum + r.inserted, 0);
+    const errorsCount = results.filter((r) => r.status === 'error').length;
+    const durationMs = Date.now() - startedMs;
+    const nowIso = new Date().toISOString();
+    lastBulkSyncAt = nowIso;
+    lastWorkerHeartbeatAt = nowIso;
+
+    db.prepare(
+      `INSERT INTO rss_job_history (trigger_type, publishers_checked, items_inserted, errors_count, duration_ms, summary, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      triggerType,
+      results.length,
+      insertedTotal,
+      errorsCount,
+      durationMs,
+      `Checked ${results.length} active feeds (${insertedTotal} new, ${errorsCount} errors) in ${Math.round(durationMs / 1000)}s`,
+      nowIso
+    );
+
     return results;
   } finally {
     isBulkCollecting = false;
@@ -551,10 +588,10 @@ let schedulerTimer: NodeJS.Timeout | null = null;
 function reclassifyExistingCategories(): void {
   const rows = db
     .prepare(
-      `SELECT a.id, a.title, a.ai_summary, a.original_url, a.category_id, p.categories_json
+      `SELECT a.id, a.title, a.ai_summary, a.original_url, a.category_id, a.subtopic, p.categories_json
        FROM articles a
        JOIN publishers p ON p.id = a.publisher_id
-       WHERE a.category_id = 'technology'`
+       WHERE a.category_id IN ('technology', 'education')`
     )
     .all() as Array<{
     id: string;
@@ -562,10 +599,12 @@ function reclassifyExistingCategories(): void {
     ai_summary: string | null;
     original_url: string;
     category_id: string;
+    subtopic: string | null;
     categories_json: string;
   }>;
 
-  const updateStmt = db.prepare('UPDATE articles SET category_id = ? WHERE id = ?');
+  const updateCatStmt = db.prepare('UPDATE articles SET category_id = ?, subtopic = ? WHERE id = ?');
+  const updateSubStmt = db.prepare('UPDATE articles SET subtopic = ? WHERE id = ?');
   for (const row of rows) {
     let defaultCat = 'bangladesh';
     try {
@@ -574,15 +613,23 @@ function reclassifyExistingCategories(): void {
     } catch {
       defaultCat = 'bangladesh';
     }
-    const nextCat = inferCategoryFromText(`${row.title} ${row.ai_summary || ''}`, row.original_url, defaultCat);
+    const nextCat =
+      row.category_id === 'technology'
+        ? inferCategoryFromText(`${row.title} ${row.ai_summary || ''}`, row.original_url, defaultCat)
+        : row.category_id;
+    const nextSub = inferTechEduSubtopic(nextCat, row.title, row.ai_summary || '', row.original_url);
     if (nextCat !== row.category_id) {
-      updateStmt.run(nextCat, row.id);
+      updateCatStmt.run(nextCat, nextSub, row.id);
+    } else if (!row.subtopic && nextSub) {
+      updateSubStmt.run(nextSub, row.id);
     }
   }
 }
 
 export function startBackgroundNewsWorker(): void {
   if (schedulerTimer) return;
+  workerStartedAt = new Date().toISOString();
+  lastWorkerHeartbeatAt = workerStartedAt;
 
   // Fix any previously misclassified categories and trigger initial background sync 2s after startup
   setTimeout(() => {
@@ -591,23 +638,52 @@ export function startBackgroundNewsWorker(): void {
     } catch {
       // ignore migration hiccup
     }
-    void collectAllActivePublishers();
+    void collectAllActivePublishers('startup');
   }, 2000);
 
   // Check every 60 seconds which active publishers are due based on their poll_interval_minutes
   schedulerTimer = setInterval(async () => {
+    lastWorkerHeartbeatAt = new Date().toISOString();
     try {
+      const overrideRow = db
+        .prepare("SELECT value FROM site_settings WHERE key = 'rss_global_interval_override'")
+        .get() as { value: string } | undefined;
+      const globalOverrideMin = Number(overrideRow?.value || 0);
+
       const activePubs = db
-        .prepare('SELECT id, poll_interval_minutes, last_fetched_at FROM publishers WHERE is_active = 1')
+        .prepare('SELECT id, poll_interval_minutes, last_fetched_at FROM publishers WHERE is_active = 1 ORDER BY is_priority DESC')
         .all() as Array<{ id: string; poll_interval_minutes: number; last_fetched_at: string | null }>;
 
       const now = Date.now();
+      let checked = 0;
+      let inserted = 0;
+      let errors = 0;
+      const cycleStart = Date.now();
+
       for (const pub of activePubs) {
         const lastMs = pub.last_fetched_at ? new Date(pub.last_fetched_at).getTime() : 0;
-        const intervalMs = Math.max(1, pub.poll_interval_minutes) * 60 * 1000;
+        const effectiveMin = globalOverrideMin > 0 ? globalOverrideMin : pub.poll_interval_minutes;
+        const intervalMs = Math.max(1, effectiveMin) * 60 * 1000;
         if (now - lastMs >= intervalMs) {
-          await collectFromPublisher(pub.id);
+          checked++;
+          const res = await collectFromPublisher(pub.id);
+          inserted += res.inserted;
+          if (res.status === 'error') errors++;
         }
+      }
+
+      if (checked > 0) {
+        db.prepare(
+          `INSERT INTO rss_job_history (trigger_type, publishers_checked, items_inserted, errors_count, duration_ms, summary, created_at)
+           VALUES ('scheduled', ?, ?, ?, ?, ?, ?)`
+        ).run(
+          checked,
+          inserted,
+          errors,
+          Date.now() - cycleStart,
+          `Scheduled check: ${checked} feeds (${inserted} new, ${errors} errors)`,
+          new Date().toISOString()
+        );
       }
     } catch (err) {
       db.prepare('INSERT INTO system_logs (level, module, message, created_at) VALUES (?, ?, ?, ?)').run(

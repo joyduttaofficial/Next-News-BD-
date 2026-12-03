@@ -16,6 +16,7 @@ import {
   comparePublisherReportsWithAi,
   fetchLiveGoogleSearchNews,
 } from './src/server/aiEngine';
+import { buildAdminOpsRouter, verifyImageMagicBytes } from './src/server/adminOpsRoutes';
 import {
   checkLoginRateLimit,
   createAdminSession,
@@ -25,6 +26,7 @@ import {
   logAdminAudit,
   recordLoginAttempt,
   requireAdminAuth,
+  requireSuperAdmin,
   verifyPassword,
 } from './src/server/auth';
 import { db, initDatabase } from './src/server/db';
@@ -36,7 +38,8 @@ import {
   validateSafeFeedUrl,
 } from './src/server/rssCollector';
 import { seedInitialData } from './src/server/seed';
-import { buildSeoForPath, getSiteUrl, injectSeo, newsSitemapXml, robotsTxt, rssXml, sitemapXml } from './src/server/seo';
+import { buildOtpAuthUri, generateBase32Secret, verifyTotpCode } from './src/server/totp';
+import { escapeXml, getDhakaDateString, isAdWithinSchedule } from './src/shared/platformHelpers';
 
 dotenv.config();
 
@@ -51,13 +54,41 @@ app.set('trust proxy', 1);
 app.use('/ad-uploads', express.static(AD_UPLOAD_DIR, { maxAge: '7d' }));
 app.use(express.json({ limit: '8mb' }));
 
+let recent5xxCount = 0;
+
 // Security headers compatible with iframe embedding in AI Studio preview
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader(
+    'Content-Security-Policy',
+    "base-uri 'self'; object-src 'none'; img-src 'self' data: https: http:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com;"
+  );
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  res.on('finish', () => {
+    if (res.statusCode >= 500) recent5xxCount++;
+  });
   next();
 });
+
+function createRateLimiter(windowMs: number, maxRequests: number) {
+  const hits = new Map<string, number[]>();
+  return (req: express.Request, res: express.Response, next: express.NextFunction): void => {
+    const ip = req.ip || 'unknown';
+    const now = Date.now();
+    const recent = (hits.get(ip) || []).filter((ts) => now - ts < windowMs);
+    if (recent.length >= maxRequests) {
+      res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' });
+      return;
+    }
+    recent.push(now);
+    hits.set(ip, recent);
+    if (hits.size > 5000) hits.clear();
+    next();
+  };
+}
 
 const DAILY_PRIVACY_SALT = crypto.randomBytes(16).toString('hex');
 
@@ -89,7 +120,7 @@ function sanitizeAdCreatives(input: unknown): AdCreativeItem[] {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
     const url = String(rec.url || '').trim();
-    if (!url.startsWith('/ad-uploads/') && !/^https:\/\/.+/i.test(url)) continue;
+    if (!url.startsWith('/ad-uploads/') && !url.startsWith('/api/media/') && !/^https:\/\/.+/i.test(url)) continue;
     const width = Math.min(6000, Math.max(16, Math.round(Number(rec.width || 728))));
     const height = Math.min(6000, Math.max(16, Math.round(Number(rec.height || 90))));
     const device = validDevices.has(String(rec.device)) ? (String(rec.device) as AdCreativeItem['device']) : 'all';
@@ -123,48 +154,67 @@ function parseAdRow(row: Record<string, unknown>) {
   };
 }
 
-function verifyImageMagicBytes(buf: Buffer, mimeType: string): { valid: boolean; ext: string } {
-  const mime = mimeType.toLowerCase();
-  if (mime === 'image/png' && buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-    return { valid: true, ext: 'png' };
+// Persistent media asset serving endpoint
+app.get('/api/media/:id', (req, res) => {
+  const row = db
+    .prepare('SELECT mime_type, data, created_at FROM media_assets WHERE id = ?')
+    .get(req.params.id) as { mime_type: string; data: Buffer; created_at: string } | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Media asset not found' });
+    return;
   }
-  if (mime === 'image/jpeg' && buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return { valid: true, ext: 'jpg' };
-  }
-  if (mime === 'image/gif' && buf.length >= 4 && buf.subarray(0, 3).toString('ascii') === 'GIF') {
-    return { valid: true, ext: 'gif' };
-  }
-  if (
-    mime === 'image/webp' &&
-    buf.length >= 12 &&
-    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buf.subarray(8, 12).toString('ascii') === 'WEBP'
-  ) {
-    return { valid: true, ext: 'webp' };
-  }
-  if (mime === 'image/avif' && buf.length >= 12 && buf.subarray(4, 8).toString('ascii') === 'ftyp') {
-    return { valid: true, ext: 'avif' };
-  }
-  return { valid: false, ext: '' };
-}
+  res.setHeader('Content-Type', row.mime_type);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('ETag', `"${req.params.id}"`);
+  res.send(row.data);
+});
 
 // ============================
-// PUBLIC SEO: SITEMAPS, FEEDS & ROBOTS
+// PUBLIC SEO: SITEMAP & ROBOTS
 // ============================
 app.get('/robots.txt', (req, res) => {
-  res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(robotsTxt(getSiteUrl(req)));
+  const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  res.type('text/plain').send(
+    `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/admin/\nSitemap: ${baseUrl}/sitemap.xml\n`
+  );
 });
 
 app.get('/sitemap.xml', (req, res) => {
-  res.type('application/xml').set('Cache-Control', 'public, max-age=600').send(sitemapXml(getSiteUrl(req)));
-});
+  const siteUrlSetting = (
+    db.prepare("SELECT value FROM site_settings WHERE key = 'site_url'").get() as { value: string } | undefined
+  )?.value?.trim();
+  const baseUrl = (siteUrlSetting || process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  const articles = db
+    .prepare("SELECT id, updated_at FROM articles WHERE status = 'published' ORDER BY published_at DESC LIMIT 200")
+    .all() as Array<{ id: string; updated_at: string }>;
+  const pubs = db
+    .prepare('SELECT slug FROM publishers WHERE is_active = 1 AND slug IS NOT NULL')
+    .all() as Array<{ slug: string }>;
+  const cats = db
+    .prepare("SELECT slug FROM categories WHERE is_visible = 1 AND slug NOT IN ('latest', 'top', 'districts')")
+    .all() as Array<{ slug: string }>;
 
-app.get('/news-sitemap.xml', (req, res) => {
-  res.type('application/xml').set('Cache-Control', 'public, max-age=300').send(newsSitemapXml(getSiteUrl(req)));
-});
+  const urls = [
+    `${baseUrl}/`,
+    `${baseUrl}/latest-news`,
+    `${baseUrl}/districts`,
+    `${baseUrl}/sources`,
+    `${baseUrl}/search`,
+    `${baseUrl}/about`,
+    `${baseUrl}/contact`,
+    `${baseUrl}/editorial-policy`,
+    `${baseUrl}/privacy`,
+    `${baseUrl}/terms`,
+    `${baseUrl}/advertise`,
+    ...cats.map((c) => `${baseUrl}/category/${c.slug}`),
+    ...pubs.map((p) => `${baseUrl}/publishers/${p.slug}`),
+    ...articles.map((a) => `${baseUrl}/article/${a.id}`),
+  ];
 
-app.get(['/rss.xml', '/feed', '/rss'], (req, res) => {
-  res.type('application/rss+xml').set('Cache-Control', 'public, max-age=300').send(rssXml(getSiteUrl(req)));
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+    .map((u) => `  <url><loc>${escapeXml(u)}</loc></url>`)
+    .join('\n')}\n</urlset>`;
+  res.type('application/xml').send(xml);
 });
 
 // ============================
@@ -199,14 +249,14 @@ app.get('/api/public/bootstrap', (_req, res) => {
   const publishers = db
     .prepare(
       `SELECT p.id, p.slug, p.name, p.name_bn, p.website_url, p.publisher_type,
-              p.logo_text, p.logo_url, p.logo_visible, p.logo_display_order,
+              p.logo_text, p.logo_url, p.logo_visible, p.logo_display_order, p.is_priority,
               p.language, p.license_mode, p.license_notes, p.connection_health,
               p.last_fetched_at, p.total_collected,
               (SELECT COUNT(*) FROM articles a WHERE a.publisher_id = p.id AND a.status = 'published') as published_articles_count,
               (SELECT COUNT(*) FROM articles a WHERE a.publisher_id = p.id AND a.status = 'published' AND a.image_url IS NOT NULL AND a.image_broken = 0) as image_articles_count
        FROM publishers p
        WHERE p.is_active = 1
-       ORDER BY p.logo_display_order ASC, p.name ASC`
+       ORDER BY p.is_priority DESC, p.logo_display_order ASC, p.name ASC`
     )
     .all();
 
@@ -242,27 +292,50 @@ app.get('/api/public/bootstrap', (_req, res) => {
       .get() as { cnt: number }
   ).cnt;
 
+  const catRows = db
+    .prepare('SELECT * FROM categories WHERE is_visible = 1 ORDER BY display_order ASC')
+    .all() as Array<Record<string, unknown>>;
+  const categories =
+    catRows.length > 0
+      ? catRows.map((c) => ({
+          id: String(c.id),
+          slug: String(c.slug),
+          nameBn: String(c.name_bn),
+          nameEn: String(c.name_en),
+          descriptionBn: String(c.description_bn || ''),
+          descriptionEn: String(c.description_en || ''),
+          showInTopNav: Boolean(c.show_in_top_nav),
+          isVisible: Boolean(c.is_visible),
+          displayOrder: Number(c.display_order || 10),
+          seoTitle: String(c.seo_title || ''),
+          seoDescription: String(c.seo_description || ''),
+        }))
+      : NEWS_CATEGORIES;
+
   const coverageStats = {
     totalConnectedPublishers,
     activeHealthySources,
     newsCollectedToday,
     latestUpdatesLast24h,
     totalPublishedArticles,
-    availableCategories: NEWS_CATEGORIES.filter((c) => c.id !== 'latest' && c.id !== 'top').length,
+    availableCategories: categories.filter((c) => c.id !== 'latest' && c.id !== 'top').length,
     articlesWithOriginalImages,
   };
 
   const settingsRows = db
-    .prepare("SELECT key, value FROM site_settings WHERE key != 'ad_notify_email'")
+    .prepare(
+      "SELECT key, value FROM site_settings WHERE key NOT IN ('ad_notify_email', 'staff_login_enabled', 'session_timeout_hours')"
+    )
     .all() as Array<{ key: string; value: string }>;
   const settings = Object.fromEntries(settingsRows.map((s) => [s.key, s.value]));
 
+  const todayDhaka = getDhakaDateString();
   const activeAdsRaw = db
     .prepare(
       `SELECT c.id, c.title, c.placement_id, c.target_url, c.banner_image_url,
               c.creative_images_json, c.animation_style, c.slide_interval_ms,
               c.headline_bn, c.headline_en, c.cta_label_bn, c.cta_label_en,
-              c.is_sponsored_content, adv.company_name
+              c.start_date, c.end_date, c.is_sponsored_content, adv.company_name
        FROM ad_campaigns c
        JOIN advertisers adv ON adv.id = c.advertiser_id
        JOIN ad_placements pl ON pl.id = c.placement_id
@@ -270,22 +343,54 @@ app.get('/api/public/bootstrap', (_req, res) => {
     )
     .all() as Array<Record<string, unknown>>;
 
-  const activeAds = activeAdsRaw.map(parseAdRow);
+  const activeAds = activeAdsRaw
+    .filter((row) => isAdWithinSchedule(row.start_date as string | null, row.end_date as string | null, todayDhaka))
+    .map(parseAdRow);
 
   const promoCampaigns = db
     .prepare('SELECT id, name, promo_banner_text, target_path FROM marketing_campaigns WHERE is_active = 1 AND promo_banner_text IS NOT NULL')
     .all();
 
+  const founderRow = db
+    .prepare('SELECT * FROM founder_profiles WHERE is_enabled = 1 ORDER BY display_order ASC LIMIT 1')
+    .get() as Record<string, unknown> | undefined;
+
+  let founderProfile = null;
+  if (founderRow) {
+    let socialLinks = {};
+    try {
+      socialLinks = JSON.parse(String(founderRow.social_links_json || '{}'));
+    } catch {
+      socialLinks = {};
+    }
+    founderProfile = {
+      ...founderRow,
+      is_enabled: Boolean(founderRow.is_enabled),
+      social_links: socialLinks,
+    };
+  }
+
+  const aboutSections = (
+    db.prepare('SELECT * FROM about_content WHERE is_visible = 1 ORDER BY display_order ASC').all() as Array<
+      Record<string, unknown>
+    >
+  ).map((s) => ({
+    ...s,
+    is_visible: Boolean(s.is_visible),
+  }));
+
   res.json({
     articles,
     publishers,
     coverageStats,
-    categories: NEWS_CATEGORIES,
+    categories,
     divisions: BD_DIVISIONS,
     districts: BD_DISTRICTS,
     ads: activeAds,
     promoCampaigns,
     settings,
+    founderProfile,
+    aboutSections,
   });
 });
 
@@ -294,6 +399,7 @@ app.get('/api/news/latest', (req, res) => {
   const limit = Math.min(60, Math.max(6, Number(req.query.limit || 24)));
   const mode = String(req.query.mode || 'latest');
   const category = String(req.query.category || '').trim();
+  const subtopic = String(req.query.subtopic || '').trim();
   const district = String(req.query.district || '').trim();
   const division = String(req.query.division || '').trim();
   const publisher = String(req.query.publisher || '').trim();
@@ -329,6 +435,9 @@ app.get('/api/news/latest', (req, res) => {
 
   if (category && category !== 'all' && category !== 'latest' && category !== 'top') {
     filtered = filtered.filter((a) => a.category_id === category);
+  }
+  if (subtopic && subtopic !== 'all') {
+    filtered = filtered.filter((a) => a.subtopic === subtopic);
   }
   if (district) {
     filtered = filtered.filter((a) => a.district_id === district);
@@ -456,6 +565,7 @@ app.get('/api/publishers/:slug', (req, res) => {
 app.get('/api/news/search', (req, res) => {
   const q = String(req.query.q || '').trim();
   const category = String(req.query.category || '').trim();
+  const subtopic = String(req.query.subtopic || '').trim();
   const district = String(req.query.district || '').trim();
   const division = String(req.query.division || '').trim();
   const publisher = String(req.query.publisher || '').trim();
@@ -468,7 +578,7 @@ app.get('/api/news/search', (req, res) => {
        JOIN publishers p ON p.id = a.publisher_id
        WHERE a.status = 'published'
        ORDER BY a.published_at DESC
-       LIMIT 200`
+       LIMIT 250`
     )
     .all() as Array<Record<string, unknown>>;
 
@@ -476,6 +586,9 @@ app.get('/api/news/search', (req, res) => {
 
   if (category && category !== 'latest' && category !== 'top' && category !== 'all') {
     filtered = filtered.filter((a: Record<string, unknown>) => a.category_id === category);
+  }
+  if (subtopic && subtopic !== 'all') {
+    filtered = filtered.filter((a: Record<string, unknown>) => a.subtopic === subtopic);
   }
   if (district) {
     filtered = filtered.filter((a: Record<string, unknown>) => a.district_id === district);
@@ -576,7 +689,7 @@ app.get('/api/news/:id', (req, res) => {
 });
 
 // Live Google Search Grounding Briefing using gemini-4-hydrogen
-app.post('/api/ai/live-search', async (req, res) => {
+app.post('/api/ai/live-search', createRateLimiter(60_000, 12), async (req, res) => {
   const query = String(req.body?.query || '').trim();
   if (!query || query.length < 2) {
     res.status(400).json({ error: 'অনুসন্ধানের বিষয় লিখুন (Query must be at least 2 characters)' });
@@ -591,6 +704,34 @@ app.post('/api/ai/live-search', async (req, res) => {
   }
 });
 
+// Public Contact Inquiry Endpoint
+app.post('/api/contact', createRateLimiter(15 * 60_000, 6), (req, res) => {
+  const name = String(req.body?.name || '').trim().slice(0, 120);
+  const email = String(req.body?.email || '').trim().slice(0, 160);
+  const subject = String(req.body?.subject || '').trim().slice(0, 180);
+  const message = String(req.body?.message || '').trim().slice(0, 4000);
+
+  if (!name || !email || !email.includes('@') || !subject || message.length < 5) {
+    res.status(400).json({ error: 'Name, valid email, subject, and message are required.' });
+    return;
+  }
+
+  const id = `msg_${crypto.randomBytes(5).toString('hex')}`;
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    'INSERT INTO contact_messages (id, name, email, subject, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(id, name, email, subject, message, 'unread', nowIso);
+
+  db.prepare('INSERT INTO system_logs (level, module, message, created_at) VALUES (?, ?, ?, ?)').run(
+    'info',
+    'contact',
+    `New public contact message ${id} from ${name} <${email}>`,
+    nowIso
+  );
+
+  res.status(201).json({ id, status: 'received' });
+});
+
 // Corrections & Publisher Takedown Request
 app.get('/api/corrections', (_req, res) => {
   const rows = db
@@ -599,7 +740,7 @@ app.get('/api/corrections', (_req, res) => {
   res.json({ corrections: rows });
 });
 
-app.post('/api/corrections', (req, res) => {
+app.post('/api/corrections', createRateLimiter(15 * 60_000, 8), (req, res) => {
   const publisherName = String(req.body?.publisherName || '').trim();
   const requesterEmail = String(req.body?.requesterEmail || '').trim();
   const requestType = String(req.body?.requestType || 'correction').trim();
@@ -620,7 +761,7 @@ app.post('/api/corrections', (req, res) => {
 });
 
 // Privacy-Preserving Real Visitor Analytics & Ad Tracking
-app.post('/api/analytics/collect', (req, res) => {
+app.post('/api/analytics/collect', createRateLimiter(60_000, 120), (req, res) => {
   const eventType = String(req.body?.eventType || 'pageview');
   const pagePath = String(req.body?.pagePath || '/').slice(0, 200);
   const articleId = req.body?.articleId ? String(req.body.articleId) : null;
@@ -656,6 +797,19 @@ app.post('/api/analytics/collect', (req, res) => {
     rawTargetUrl && (rawTargetUrl.startsWith('/') || /^https?:\/\//i.test(rawTargetUrl)) ? rawTargetUrl : null;
 
   const nowIso = new Date().toISOString();
+
+  // Deduplicate article view_count increment within a 15-minute window per sessionHash + articleId
+  let shouldIncrementViewCount = false;
+  if (articleId && eventType === 'article_view') {
+    const windowIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const recentDup = db
+      .prepare(
+        "SELECT id FROM analytics_events WHERE session_hash = ? AND article_id = ? AND event_type = 'article_view' AND created_at >= ? LIMIT 1"
+      )
+      .get(sessionHash, articleId, windowIso);
+    shouldIncrementViewCount = !recentDup;
+  }
+
   db.prepare(
     `INSERT INTO analytics_events (
       session_hash, event_type, page_path, article_id, category_id, publisher_id,
@@ -680,7 +834,7 @@ app.post('/api/analytics/collect', (req, res) => {
     nowIso
   );
 
-  if (articleId && eventType === 'article_view') {
+  if (shouldIncrementViewCount && articleId) {
     db.prepare('UPDATE articles SET view_count = view_count + 1 WHERE id = ?').run(articleId);
   }
   if (articleId && eventType === 'article_share') {
@@ -708,7 +862,7 @@ app.post('/api/ads/track', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/ads/inquiries', async (req, res) => {
+app.post('/api/ads/inquiries', createRateLimiter(15 * 60_000, 6), async (req, res) => {
   const companyName = String(req.body?.companyName || '').trim();
   const contactName = String(req.body?.contactName || '').trim();
   const contactEmail = String(req.body?.contactEmail || '').trim();
@@ -889,6 +1043,11 @@ app.post('/api/admin/auth/login', (req, res) => {
     return;
   }
 
+  const timeoutRow = db.prepare("SELECT value FROM site_settings WHERE key = 'session_timeout_hours'").get() as
+    | { value: string }
+    | undefined;
+  const ttlHours = Number(timeoutRow?.value || 12);
+
   // Check optional environment passcode override for Super Admin
   const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
   const envEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
@@ -909,7 +1068,7 @@ app.post('/api/admin/auth/login', (req, res) => {
     }
 
     recordLoginAttempt(email, true);
-    const session = createAdminSession(superUser.id, req.headers['user-agent']);
+    const session = createAdminSession(superUser.id, req.headers['user-agent'], req.ip, ttlHours);
     logAdminAudit({ id: superUser.id, email: superUser.email }, 'admin_login_env', 'session', superUser.id);
     res.json({
       token: session.token,
@@ -957,10 +1116,15 @@ app.post('/api/admin/auth/login', (req, res) => {
     return;
   }
 
-  if (user.role_id !== 'super_admin') {
+  const staffEnabledRow = db
+    .prepare("SELECT value FROM site_settings WHERE key = 'staff_login_enabled'")
+    .get() as { value: string } | undefined;
+  const staffLoginEnabled = staffEnabledRow?.value !== 'false';
+
+  if (user.role_id !== 'super_admin' && !staffLoginEnabled) {
     recordLoginAttempt(email, false);
-    logAdminAudit({ id: user.id, email: user.email }, 'non_super_admin_login_blocked', 'session', user.id);
-    res.status(403).json({ error: 'Access restricted: Only Super Admin accounts can sign in here.' });
+    logAdminAudit({ id: user.id, email: user.email }, 'staff_login_disabled_block', 'session', user.id);
+    res.status(403).json({ error: 'Staff sign-in is currently paused by Super Admin policy.' });
     return;
   }
 
@@ -969,7 +1133,7 @@ app.post('/api/admin/auth/login', (req, res) => {
       res.status(200).json({ requires2FA: true });
       return;
     }
-    if (twoFactorCode !== user.two_factor_secret) {
+    if (!verifyTotpCode(user.two_factor_secret, twoFactorCode)) {
       recordLoginAttempt(email, false);
       res.status(401).json({ error: 'Invalid 2FA verification code' });
       return;
@@ -979,7 +1143,7 @@ app.post('/api/admin/auth/login', (req, res) => {
   recordLoginAttempt(email, true);
   db.prepare('UPDATE admin_users SET last_login_at = ? WHERE id = ?').run(new Date().toISOString(), user.id);
 
-  const session = createAdminSession(user.id, req.headers['user-agent']);
+  const session = createAdminSession(user.id, req.headers['user-agent'], req.ip, ttlHours);
   logAdminAudit({ id: user.id, email: user.email }, 'admin_login', 'session', user.id);
 
   let perms: string[] = [];
@@ -1015,6 +1179,8 @@ app.post('/api/admin/auth/logout', requireAdminAuth(), (req, res) => {
   logAdminAudit(req.adminUser, 'admin_logout');
   res.json({ ok: true });
 });
+
+app.use('/api/admin', buildAdminOpsRouter(() => recent5xxCount));
 
 // ============================
 // PROTECTED ADMIN DASHBOARD API
@@ -1137,6 +1303,7 @@ app.patch('/api/admin/news/:id', requireAdminAuth('news:write'), (req, res) => {
   const aiSummary =
     req.body?.ai_summary !== undefined ? String(req.body.ai_summary).trim() : (existing.ai_summary as string | null);
   const categoryId = req.body?.category_id ? String(req.body.category_id) : String(existing.category_id);
+  const subtopic = req.body?.subtopic !== undefined ? (req.body.subtopic ? String(req.body.subtopic) : null) : (existing.subtopic as string | null);
   const status = req.body?.status ? String(req.body.status) : String(existing.status);
   const isBreaking = req.body?.is_breaking !== undefined ? (req.body.is_breaking ? 1 : 0) : Number(existing.is_breaking);
   const breakingPriority =
@@ -1164,13 +1331,14 @@ app.patch('/api/admin/news/:id', requireAdminAuth('news:write'), (req, res) => {
 
   db.prepare(
     `UPDATE articles
-     SET title = ?, ai_summary = ?, category_id = ?, status = ?, is_breaking = ?,
+     SET title = ?, ai_summary = ?, category_id = ?, subtopic = ?, status = ?, is_breaking = ?,
          breaking_priority = ?, is_featured = ?, verification_status = ?, updated_at = ?
      WHERE id = ?`
   ).run(
     title,
     aiSummary,
     categoryId,
+    subtopic,
     status,
     isBreaking,
     breakingPriority,
@@ -1447,13 +1615,15 @@ app.patch('/api/admin/publishers/:id', requireAdminAuth('publishers:write'), (re
     req.body?.logo_display_order !== undefined
       ? Math.max(1, Number(req.body.logo_display_order))
       : Number(pub.logo_display_order ?? 100);
+  const isPriority =
+    req.body?.is_priority !== undefined ? (req.body.is_priority ? 1 : 0) : Number(pub.is_priority ?? 0);
   const imagePermission = req.body?.image_permission
     ? String(req.body.image_permission)
     : String(pub.image_permission || 'og_permitted');
 
   try {
     validateSafeFeedUrl(feedUrl);
-    if (logoUrl && !logoUrl.startsWith('/logos/')) validateSafeFeedUrl(logoUrl);
+    if (logoUrl && !logoUrl.startsWith('/logos/') && !logoUrl.startsWith('/api/media/')) validateSafeFeedUrl(logoUrl);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid URL' });
     return;
@@ -1462,7 +1632,7 @@ app.patch('/api/admin/publishers/:id', requireAdminAuth('publishers:write'), (re
   db.prepare(
     `UPDATE publishers
      SET is_active = ?, poll_interval_minutes = ?, license_mode = ?, feed_url = ?,
-         publisher_type = ?, logo_url = ?, logo_visible = ?, logo_display_order = ?, image_permission = ?
+         publisher_type = ?, logo_url = ?, logo_visible = ?, logo_display_order = ?, is_priority = ?, image_permission = ?
      WHERE id = ?`
   ).run(
     isActive,
@@ -1473,6 +1643,7 @@ app.patch('/api/admin/publishers/:id', requireAdminAuth('publishers:write'), (re
     logoUrl,
     logoVisible,
     logoOrder,
+    isPriority,
     imagePermission,
     req.params.id
   );
@@ -1482,7 +1653,7 @@ app.patch('/api/admin/publishers/:id', requireAdminAuth('publishers:write'), (re
 
 app.post('/api/admin/publishers/collect-all', requireAdminAuth('publishers:write'), async (req, res) => {
   try {
-    const results = await collectAllActivePublishers();
+    const results = await collectAllActivePublishers('manual');
     const inserted = results.reduce((sum, r) => sum + r.inserted, 0);
     const imagesAttached = results.reduce((sum, r) => sum + r.imagesAttached, 0);
     logAdminAudit(req.adminUser, 'bulk_feed_collection', 'publishers', 'all', `Inserted ${inserted}, Images ${imagesAttached}`);
@@ -1796,11 +1967,20 @@ app.post('/api/admin/ads/upload-image', requireAdminAuth('ads:write'), (req, res
   }
 
   fs.writeFileSync(resolvedPath, buffer);
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO media_assets (
+      id, filename, mime_type, byte_size, width, height, category,
+      alt_text, attribution, license_info, crop_position, data, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, 'ad_creative', ?, 'Advertiser Creative', 'Direct Ad Upload', '50% 50%', ?, ?)`
+  ).run(fileId, fileName, mimeType, buffer.length, width, height, alt || sizePreset, buffer, nowIso);
+
   logAdminAudit(req.adminUser, 'ad_image_uploaded', 'ad_creative', fileId, `${sizePreset} (${width}x${height})`);
 
   res.status(201).json({
     id: fileId,
-    url: `/ad-uploads/${fileName}`,
+    url: `/api/media/${fileId}`,
+    legacyUrl: `/ad-uploads/${fileName}`,
     sizePreset,
     width,
     height,
@@ -2010,8 +2190,8 @@ app.post('/api/admin/marketing', requireAdminAuth('marketing:write'), (req, res)
   res.status(201).json({ id });
 });
 
-// Admin Users, Roles & Audit Logs (Super Admin restricted for mutations)
-app.get('/api/admin/users', requireAdminAuth('*'), (_req, res) => {
+// Admin Users, Roles & Audit Logs (Super Admin strictly enforced)
+app.get('/api/admin/users', requireSuperAdmin(), (_req, res) => {
   const users = db
     .prepare(
       `SELECT u.id, u.email, u.full_name, u.role_id, r.name as role_name, u.custom_permissions_json,
@@ -2025,16 +2205,23 @@ app.get('/api/admin/users', requireAdminAuth('*'), (_req, res) => {
   res.json({ users, roles: RBAC_ROLES, logs });
 });
 
-app.post('/api/admin/users', requireAdminAuth('*'), (req, res) => {
+app.post('/api/admin/users', requireSuperAdmin(), (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const fullName = String(req.body?.full_name || '').trim();
   const roleId = String(req.body?.role_id || 'news_editor');
   const password = String(req.body?.password || '');
   const twoFactorEnabled = req.body?.two_factor_enabled ? 1 : 0;
-  const twoFactorSecret = twoFactorEnabled ? String(req.body?.two_factor_secret || '246810') : null;
+  const twoFactorSecret = twoFactorEnabled ? generateBase32Secret(20) : null;
+  const customPerms = Array.isArray(req.body?.custom_permissions) ? req.body.custom_permissions.map(String) : [];
 
   if (!email || !fullName || password.length < 8) {
     res.status(400).json({ error: 'Valid email, full name, and password (min 8 chars) are required' });
+    return;
+  }
+
+  const validRole = RBAC_ROLES.some((r) => r.id === roleId);
+  if (!validRole) {
+    res.status(400).json({ error: 'Invalid role selected' });
     return;
   }
 
@@ -2050,23 +2237,62 @@ app.post('/api/admin/users', requireAdminAuth('*'), (req, res) => {
     `INSERT INTO admin_users (
       id, email, full_name, role_id, custom_permissions_json, password_hash, password_salt,
       two_factor_enabled, two_factor_secret, is_active, created_at
-    ) VALUES (?, ?, ?, ?, '[]', ?, ?, ?, ?, 1, ?)`
-  ).run(id, email, fullName, roleId, hash, salt, twoFactorEnabled, twoFactorSecret, new Date().toISOString());
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+  ).run(id, email, fullName, roleId, JSON.stringify(customPerms), hash, salt, twoFactorEnabled, twoFactorSecret, new Date().toISOString());
 
   logAdminAudit(req.adminUser, 'staff_user_created', 'admin_user', id, `${email} (${roleId})`);
-  res.status(201).json({ id });
+  res.status(201).json({
+    id,
+    twoFactorSetup: twoFactorSecret
+      ? { secret: twoFactorSecret, otpauthUri: buildOtpAuthUri(email, 'NEXT NEWS BD', twoFactorSecret) }
+      : null,
+  });
 });
 
-app.patch('/api/admin/users/:id', requireAdminAuth('*'), (req, res) => {
+app.patch('/api/admin/users/:id', requireSuperAdmin(), (req, res) => {
+  const target = db.prepare('SELECT id, role_id, is_active FROM admin_users WHERE id = ?').get(req.params.id) as
+    | { id: string; role_id: string; is_active: number }
+    | undefined;
+  if (!target) {
+    res.status(404).json({ error: 'User not found' });
+    return;
+  }
+
   const isActive = req.body?.is_active !== undefined ? (req.body.is_active ? 1 : 0) : undefined;
   const roleId = req.body?.role_id ? String(req.body.role_id) : undefined;
+  const fullName = req.body?.full_name ? String(req.body.full_name).trim() : undefined;
   const newPassword = req.body?.password ? String(req.body.password) : undefined;
+  const customPerms = Array.isArray(req.body?.custom_permissions)
+    ? req.body.custom_permissions.map(String)
+    : undefined;
+
+  // Prevent locking out the last active Super Admin
+  if (target.role_id === 'super_admin' && ((isActive !== undefined && isActive === 0) || (roleId && roleId !== 'super_admin'))) {
+    const activeSupers = (
+      db.prepare("SELECT COUNT(*) as cnt FROM admin_users WHERE role_id = 'super_admin' AND is_active = 1").get() as {
+        cnt: number;
+      }
+    ).cnt;
+    if (activeSupers <= 1) {
+      res.status(400).json({ error: 'Cannot deactivate or demote the last active Super Admin.' });
+      return;
+    }
+  }
 
   if (isActive !== undefined) {
     db.prepare('UPDATE admin_users SET is_active = ? WHERE id = ?').run(isActive, req.params.id);
+    if (!isActive) {
+      db.prepare('UPDATE admin_sessions SET revoked = 1 WHERE user_id = ?').run(req.params.id);
+    }
   }
-  if (roleId) {
+  if (roleId && RBAC_ROLES.some((r) => r.id === roleId)) {
     db.prepare('UPDATE admin_users SET role_id = ? WHERE id = ?').run(roleId, req.params.id);
+  }
+  if (fullName) {
+    db.prepare('UPDATE admin_users SET full_name = ? WHERE id = ?').run(fullName, req.params.id);
+  }
+  if (customPerms !== undefined) {
+    db.prepare('UPDATE admin_users SET custom_permissions_json = ? WHERE id = ?').run(JSON.stringify(customPerms), req.params.id);
   }
   if (newPassword && newPassword.length >= 8) {
     const { hash, salt } = hashPassword(newPassword);
@@ -2077,6 +2303,23 @@ app.patch('/api/admin/users/:id', requireAdminAuth('*'), (req, res) => {
   res.json({ ok: true });
 });
 
+app.delete('/api/admin/users/:id', requireSuperAdmin(), (req, res) => {
+  const target = db.prepare('SELECT id, role_id, email FROM admin_users WHERE id = ?').get(req.params.id) as
+    | { id: string; role_id: string; email: string }
+    | undefined;
+  if (!target) {
+    res.status(404).json({ error: 'User not found' });
+    return;
+  }
+  if (target.role_id === 'super_admin') {
+    res.status(400).json({ error: 'Super Admin accounts cannot be deleted.' });
+    return;
+  }
+  db.prepare('DELETE FROM admin_users WHERE id = ?').run(req.params.id);
+  logAdminAudit(req.adminUser, 'staff_user_deleted', 'admin_user', req.params.id, target.email);
+  res.json({ ok: true });
+});
+
 // Admin Website Settings & Corrections Queue
 app.get('/api/admin/settings', requireAdminAuth('settings:read'), (_req, res) => {
   const settings = db.prepare('SELECT key, value, updated_at FROM site_settings').all();
@@ -2084,7 +2327,7 @@ app.get('/api/admin/settings', requireAdminAuth('settings:read'), (_req, res) =>
   res.json({ settings, corrections });
 });
 
-app.put('/api/admin/settings', requireAdminAuth('*'), (req, res) => {
+app.put('/api/admin/settings', requireSuperAdmin(), (req, res) => {
   const entries = req.body?.settings as Record<string, string> | undefined;
   if (!entries || typeof entries !== 'object') {
     res.status(400).json({ error: 'Invalid settings payload' });
@@ -2097,7 +2340,7 @@ app.put('/api/admin/settings', requireAdminAuth('*'), (req, res) => {
   for (const [k, v] of Object.entries(entries)) {
     stmt.run(k, String(v), nowIso);
   }
-  logAdminAudit(req.adminUser, 'site_settings_updated');
+  logAdminAudit(req.adminUser, 'site_settings_updated', 'site_settings', 'bulk', `Updated ${Object.keys(entries).length} keys`);
   res.json({ ok: true });
 });
 
@@ -2120,42 +2363,18 @@ async function startServer() {
   const port = Number(process.env.PORT || 3000);
   const isProd = process.env.NODE_ENV === 'production';
 
-  // Every page response gets per-route SEO tags and crawlable HTML injected
-  // into index.html (see src/server/seo.ts).
-  const sendPage = (req: express.Request, res: express.Response, template: string) => {
-    if (req.path.startsWith('/api/')) {
-      res.status(404).json({ error: 'Not found' });
-      return;
-    }
-    const base = getSiteUrl(req);
-    const seo = buildSeoForPath(base, req.path);
-    res
-      .status(seo.status)
-      .set('Content-Type', 'text/html; charset=utf-8')
-      .set('Cache-Control', 'public, max-age=60')
-      .send(injectSeo(template, seo, base));
-  };
-
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'custom',
+      appType: 'spa',
     });
     app.use(vite.middlewares);
-    app.get('*', async (req, res, next) => {
-      try {
-        const raw = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf-8');
-        const template = await vite.transformIndexHtml(req.originalUrl, raw);
-        sendPage(req, res, template);
-      } catch (err) {
-        next(err);
-      }
-    });
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
-    const template = fs.readFileSync(path.join(distPath, 'index.html'), 'utf-8');
-    app.use(express.static(distPath, { index: false, maxAge: '7d' }));
-    app.get('*', (req, res) => sendPage(req, res, template));
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
   }
 
   const httpServer = app.listen(port, '0.0.0.0', () => {

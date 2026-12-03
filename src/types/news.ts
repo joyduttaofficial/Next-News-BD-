@@ -32,6 +32,7 @@ export interface Article {
   image_broken?: number;
   language: string;
   category_id: string;
+  subtopic?: string | null;
   division_id: string | null;
   district_id: string | null;
   cluster_id: string | null;
@@ -68,6 +69,7 @@ export interface Publisher {
   logo_url?: string | null;
   logo_visible?: number;
   logo_display_order?: number;
+  is_priority?: number;
   image_permission?: string;
   language: string;
   categories_json?: string;
@@ -161,14 +163,88 @@ export interface AdminUser {
   twoFactorEnabled: boolean;
 }
 
+export interface FounderProfile {
+  id: string;
+  full_name: string;
+  full_name_bn: string;
+  designation: string;
+  designation_bn: string;
+  short_bio: string;
+  short_bio_bn: string;
+  detailed_bio: string;
+  detailed_bio_bn: string;
+  background: string;
+  background_bn: string;
+  vision: string;
+  vision_bn: string;
+  image_url: string | null;
+  image_alt: string;
+  crop_position: string;
+  frame_style: 'rounded' | 'circle' | 'square';
+  social_links: {
+    linkedin?: string;
+    facebook?: string;
+    x?: string;
+    email?: string;
+    website?: string;
+  };
+  is_enabled: boolean;
+  display_order: number;
+  updated_at: string;
+}
+
+export interface AboutSectionItem {
+  id: string;
+  section_key: string;
+  title_bn: string;
+  title_en: string;
+  body_bn: string;
+  body_en: string;
+  is_visible: boolean;
+  display_order: number;
+  updated_at: string;
+}
+
+export interface CategoryItem {
+  id: string;
+  slug: string;
+  nameBn: string;
+  nameEn: string;
+  descriptionBn?: string;
+  descriptionEn?: string;
+  showInTopNav?: boolean;
+  isVisible?: boolean;
+  displayOrder?: number;
+  seoTitle?: string;
+  seoDescription?: string;
+}
+
+export interface MediaAsset {
+  id: string;
+  filename: string;
+  mime_type: string;
+  byte_size: number;
+  width: number;
+  height: number;
+  category: string;
+  alt_text: string;
+  attribution: string;
+  license_info: string;
+  crop_position: string;
+  url: string;
+  created_at: string;
+}
+
 export interface PublicBootstrapData {
   articles: Article[];
   publishers: Publisher[];
   coverageStats: CoverageStats;
-  categories: Array<{ id: string; slug: string; nameBn: string; nameEn: string; showInTopNav?: boolean }>;
+  categories: CategoryItem[];
   divisions: Array<{ id: string; nameBn: string; nameEn: string; mapX: number; mapY: number }>;
   districts: Array<{ id: string; nameBn: string; nameEn: string; divisionId: string; aliases: string[] }>;
   ads: AdCampaignPublic[];
   promoCampaigns: PromoCampaign[];
   settings: Record<string, string>;
+  founderProfile: FounderProfile | null;
+  aboutSections: AboutSectionItem[];
 }

@@ -163,7 +163,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onAuthenticated 
 
           <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#C8102E]/15 border border-[#C8102E]/40 text-xs font-semibold text-rose-200">
             <Lock className="w-3.5 h-3.5 text-[#C8102E]" aria-hidden="true" />
-            <span>{t('শুধুমাত্র সুপার এডমিন প্রবেশাধিকার', 'Super Admin Access Only')}</span>
+            <span>{t('সুপার এডমিন ও অনুমোদিত স্টাফ পোর্টাল', 'Super Admin & Role-Based Staff Access')}</span>
           </div>
         </div>
 
@@ -173,7 +173,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onAuthenticated 
               <h1 className="text-xl font-bold text-white">
                 {needsSetup
                   ? t('প্রাথমিক সুপার এডমিন সেটআপ', 'Initial Super Admin Setup')
-                  : t('সুপার এডমিন সাইন ইন', 'Super Admin Sign In')}
+                  : t('এডমিন কমান্ড সেন্টার সাইন ইন', 'Admin Command Center Sign In')}
               </h1>
               <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                 {needsSetup
@@ -182,8 +182,8 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onAuthenticated 
                       'No Super Admin account has been claimed yet. Create the initial Super Admin credentials to unlock the command console.'
                     )
                   : t(
-                      'শুধুমাত্র অনুমোদিত সুপার এডমিন ইমেইল ও পাসওয়ার্ড দিয়ে প্রবেশ করুন। অন্য কোনো ভূমিকা এখান থেকে লগইন করতে পারবে না।',
-                      'Sign in strictly with an authorized Super Admin account. Other staff roles are restricted from this portal.'
+                      'অনুমোদিত সুপার এডমিন অথবা রোল-ভিত্তিক স্টাফ ইমেইল ও পাসওয়ার্ড দিয়ে প্রবেশ করুন।',
+                      'Sign in with an authorized Super Admin or role-based staff account.'
                     )}
               </p>
             </div>
@@ -219,7 +219,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onAuthenticated 
 
             <div>
               <label htmlFor="admin-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                {t('সুপার এডমিন ইমেইল', 'Super Admin Email')}
+                {t('অফিশিয়াল এডমিন ইমেইল', 'Official Admin Email')}
               </label>
               <input
                 id="admin-email"
@@ -227,7 +227,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onAuthenticated 
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="superadmin@nextnewsbd.example"
+                placeholder="admin@nextnewsbd.example"
                 className="w-full px-3.5 py-2.5 text-sm bg-slate-950 border border-slate-700 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-[#C8102E]"
               />
             </div>
@@ -252,15 +252,16 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onAuthenticated 
             {requires2FA && (
               <div>
                 <label htmlFor="admin-2fa" className="block text-xs font-semibold text-amber-300 mb-1.5">
-                  {t('টু-ফ্যাক্টর যাচাইকরণ কোড', 'Two-Factor Verification Code')}
+                  {t('টু-ফ্যাক্টর প্রমাণীকরণ কোড (TOTP)', 'Two-Factor Authenticator Code (TOTP)')}
                 </label>
                 <input
                   id="admin-2fa"
                   type="text"
+                  inputMode="numeric"
                   required
                   value={twoFactorCode}
                   onChange={(e) => setTwoFactorCode(e.target.value)}
-                  placeholder={t('৬ সংখ্যার কোড লিখুন', 'Enter 6-digit 2FA code')}
+                  placeholder={t('অথেন্টিকেটর অ্যাপ থেকে ৬ সংখ্যার কোড দিন', 'Enter 6-digit code from Authenticator app')}
                   className="w-full px-3.5 py-2.5 text-sm bg-slate-950 border border-amber-600 rounded-md text-white focus:outline-none"
                 />
               </div>
@@ -275,13 +276,13 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onAuthenticated 
               <span>
                 {needsSetup
                   ? t('সুপার এডমিন তৈরি ও ড্যাশবোর্ডে প্রবেশ করুন', 'Claim Super Admin & Enter Console')
-                  : t('সুপার এডমিন ড্যাশবোর্ডে প্রবেশ করুন', 'Sign In to Super Admin Console')}
+                  : t('এডমিন ড্যাশবোর্ডে প্রবেশ করুন', 'Sign In to Admin Console')}
               </span>
             </button>
           </form>
 
           <div className="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-            <span>{t('রোল: সুপার এডমিন যাচাইকৃত', 'Role: Super Admin Enforced')}</span>
+            <span>{t('RBAC রোল-ভিত্তিক অনুমোদন সচল', 'RBAC Role Enforcement Active')}</span>
             <span>{t('সেশন সুরক্ষিত', 'Session Protected')}</span>
           </div>
         </div>

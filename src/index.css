@@ -6,6 +6,8 @@
     --font-bengali: 'Hind Siliguri', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
     --font-display: 'Plus Jakarta Sans', 'Hind Siliguri', 'Noto Sans Bengali', sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    --brand-primary: #0B192C;
+    --brand-accent: #C8102E;
   }
 
   html {

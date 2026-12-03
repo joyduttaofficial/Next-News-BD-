@@ -3,6 +3,7 @@ import { Clock, ExternalLink, Image as ImageIcon, RefreshCw, Search } from 'luci
 import { ArticleCard } from '../components/ArticleCard';
 import { useLanguage } from '../contexts/LanguageContext';
 import { BD_DISTRICTS, NEWS_CATEGORIES } from '../shared/bangladeshData';
+import { EDUCATION_SUBTOPICS, TECH_SUBTOPICS } from '../shared/platformHelpers';
 import type { Article, PublicBootstrapData } from '../types/news';
 import { navigateTo } from '../utils/clientApi';
 
@@ -17,6 +18,7 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
   const [mode, setMode] = useState<FeedMode>('latest');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
+  const [subtopic, setSubtopic] = useState('');
   const [publisher, setPublisher] = useState('');
   const [district, setDistrict] = useState('');
   const [hasImage, setHasImage] = useState(false);
@@ -32,14 +34,31 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
+  const effectiveCategories = useMemo(
+    () => (data.categories && data.categories.length > 0 ? data.categories : NEWS_CATEGORIES),
+    [data.categories]
+  );
+
   const catLookup = useMemo(
-    () => new Map(NEWS_CATEGORIES.map((c) => [c.id, lang === 'en' ? c.nameEn : c.nameBn])),
-    [lang]
+    () => new Map(effectiveCategories.map((c) => [c.id, lang === 'en' ? c.nameEn : c.nameBn])),
+    [effectiveCategories, lang]
   );
   const districtLookup = useMemo(
     () => new Map(BD_DISTRICTS.map((d) => [d.id, lang === 'en' ? d.nameEn : d.nameBn])),
     [lang]
   );
+
+  const availableSubtopics = useMemo(() => {
+    if (category === 'technology') return TECH_SUBTOPICS;
+    if (category === 'education') return EDUCATION_SUBTOPICS;
+    return [];
+  }, [category]);
+
+  useEffect(() => {
+    if (category !== 'technology' && category !== 'education') {
+      setSubtopic('');
+    }
+  }, [category]);
 
   const fetchFeed = useCallback(
     async (targetPage: number, append: boolean) => {
@@ -53,6 +72,7 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
           mode,
         });
         if (category && category !== 'all') params.set('category', category);
+        if (subtopic) params.set('subtopic', subtopic);
         if (publisher) params.set('publisher', publisher);
         if (district) params.set('district', district);
         if (hasImage) params.set('hasImage', 'true');
@@ -76,7 +96,7 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
         setLoadingMore(false);
       }
     },
-    [mode, category, publisher, district, hasImage, query]
+    [mode, category, subtopic, publisher, district, hasImage, query]
   );
 
   useEffect(() => {
@@ -84,7 +104,6 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
     void fetchFeed(1, false);
   }, [fetchFeed, t]);
 
-  // Automatic background feed refresh every 45s when on page 1
   useEffect(() => {
     if (!autoRefresh) return;
     const timer = setInterval(() => {
@@ -95,7 +114,6 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
     return () => clearInterval(timer);
   }, [autoRefresh, page, fetchFeed]);
 
-  // Infinite scroll observer
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || !hasMore || loadingMore || loading) return;
@@ -125,10 +143,9 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
 
   return (
     <main className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-      {/* Header & Live Refresh Controls */}
       <div className="border-b border-slate-200 dark:border-slate-800 pb-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold text-[#C8102E] dark:text-rose-400 mb-1">
+          <p className="text-xs font-bold text-[var(--brand-accent)] dark:text-rose-400 mb-1">
             {t(
               `সময়ানুক্রমিক জাতীয় সংবাদ ড্যাশবোর্ড · ${num(activeCount)}টি সচল সংবাদমাধ্যম`,
               `Chronological National News Dashboard · ${num(activeCount)} Active Publishers`
@@ -151,14 +168,14 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
               type="checkbox"
               checked={autoRefresh}
               onChange={(e) => setAutoRefresh(e.target.checked)}
-              className="accent-[#C8102E]"
+              className="accent-[var(--brand-accent)]"
             />
             <span>{t('স্বয়ংক্রিয় রিফ্রেশ (৪৫সে.)', 'Auto Refresh (45s)')}</span>
           </label>
           <button
             type="button"
             onClick={() => void fetchFeed(1, false)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B192C] hover:bg-[#C8102E] rounded-md transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] rounded-md transition-colors whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{t('এখনই রিফ্রেশ', 'Refresh Now')}</span>
@@ -166,7 +183,6 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
         </div>
       </div>
 
-      {/* Mode Distinction Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3" role="tablist" aria-label={t('সংবাদ ধারা ফিল্টার', 'Feed Mode Filter')}>
         {modes.map((m) => (
           <button
@@ -177,7 +193,7 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
             onClick={() => setMode(m.id)}
             className={`px-4 py-2 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 ${
               mode === m.id
-                ? 'bg-[#C8102E] text-white'
+                ? 'bg-[var(--brand-accent)] text-white'
                 : 'bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
             }`}
           >
@@ -186,75 +202,106 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
         ))}
       </div>
 
-      {/* Advanced Filters */}
-      <div className="p-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center">
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('শিরোনাম বা বিষয় খুঁজুন...', 'Search headlines or topics...')}
-            aria-label={t('সর্বশেষ সংবাদে খুঁজুন', 'Search in latest news')}
-            className="w-full pl-9 pr-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md"
-          />
+      <div className="p-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('শিরোনাম বা বিষয় খুঁজুন...', 'Search headlines or topics...')}
+              aria-label={t('সর্বশেষ সংবাদে খুঁজুন', 'Search in latest news')}
+              className="w-full pl-9 pr-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md"
+            />
+          </div>
+
+          <select
+            aria-label={t('বিভাগ ফিল্টার', 'Filter by category')}
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md"
+          >
+            <option value="all">{t('সকল বিভাগ', 'All Categories')}</option>
+            {effectiveCategories.filter((c) => c.id !== 'latest' && c.id !== 'top' && c.isVisible !== false).map((c) => (
+              <option key={c.id} value={c.id}>
+                {lang === 'en' ? c.nameEn : c.nameBn}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label={t('প্রকাশক ফিল্টার', 'Filter by publisher')}
+            value={publisher}
+            onChange={(e) => setPublisher(e.target.value)}
+            className="px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md"
+          >
+            <option value="">{t('সকল সংবাদমাধ্যম', 'All Publishers')}</option>
+            {data.publishers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {lang === 'en' ? `${p.name} (${p.name_bn})` : `${p.name_bn} (${p.name})`}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label={t('জেলা ফিল্টার', 'Filter by district')}
+            value={district}
+            onChange={(e) => setDistrict(e.target.value)}
+            className="px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md"
+          >
+            <option value="">{t('সকল জেলা (৬৪ জেলা)', 'All Districts (64)')}</option>
+            {BD_DISTRICTS.map((d) => (
+              <option key={d.id} value={d.id}>
+                {lang === 'en' ? d.nameEn : d.nameBn}
+              </option>
+            ))}
+          </select>
+
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 px-3 py-2 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer">
+            <input
+              type="checkbox"
+              checked={hasImage}
+              onChange={(e) => setHasImage(e.target.checked)}
+              className="accent-[var(--brand-accent)]"
+            />
+            <ImageIcon className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+            <span>{t('শুধুমাত্র মূল ছবিযুক্ত', 'With Original Photo Only')}</span>
+          </label>
         </div>
 
-        <select
-          aria-label={t('বিভাগ ফিল্টার', 'Filter by category')}
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md"
-        >
-          <option value="all">{t('সকল বিভাগ', 'All Categories')}</option>
-          {NEWS_CATEGORIES.filter((c) => c.id !== 'latest' && c.id !== 'top').map((c) => (
-            <option key={c.id} value={c.id}>
-              {lang === 'en' ? c.nameEn : c.nameBn}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label={t('প্রকাশক ফিল্টার', 'Filter by publisher')}
-          value={publisher}
-          onChange={(e) => setPublisher(e.target.value)}
-          className="px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md"
-        >
-          <option value="">{t('সকল সংবাদমাধ্যম', 'All Publishers')}</option>
-          {data.publishers.map((p) => (
-            <option key={p.id} value={p.id}>
-              {lang === 'en' ? `${p.name} (${p.name_bn})` : `${p.name_bn} (${p.name})`}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label={t('জেলা ফিল্টার', 'Filter by district')}
-          value={district}
-          onChange={(e) => setDistrict(e.target.value)}
-          className="px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md"
-        >
-          <option value="">{t('সকল জেলা (৬৪ জেলা)', 'All Districts (64)')}</option>
-          {BD_DISTRICTS.map((d) => (
-            <option key={d.id} value={d.id}>
-              {lang === 'en' ? d.nameEn : d.nameBn}
-            </option>
-          ))}
-        </select>
-
-        <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 px-3 py-2 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer">
-          <input
-            type="checkbox"
-            checked={hasImage}
-            onChange={(e) => setHasImage(e.target.checked)}
-            className="accent-[#C8102E]"
-          />
-          <ImageIcon className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-          <span>{t('শুধুমাত্র মূল ছবিযুক্ত', 'With Original Photo Only')}</span>
-        </label>
+        {availableSubtopics.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <span className="text-[11px] font-bold text-slate-500 mr-1">{t('উপ-বিষয়:', 'Subtopic:')}</span>
+            <button
+              type="button"
+              onClick={() => setSubtopic('')}
+              className={`px-2.5 py-1 text-[11px] font-semibold rounded border ${
+                !subtopic
+                  ? 'bg-[var(--brand-primary)] text-white border-[var(--brand-primary)]'
+                  : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+              }`}
+            >
+              {t('সকল', 'All')}
+            </button>
+            {availableSubtopics.map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setSubtopic(sub.id)}
+                className={`px-2.5 py-1 text-[11px] font-semibold rounded border ${
+                  subtopic === sub.id
+                    ? 'bg-[var(--brand-accent)] text-white border-[var(--brand-accent)]'
+                    : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                {lang === 'en' ? sub.nameEn : sub.nameBn}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Results Count */}
       <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 tabular-nums">
         <span>
           {t(
@@ -262,24 +309,24 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
             `Showing ${num(items.length)} of ${num(total)} articles`
           )}
         </span>
-        {(query || category !== 'all' || publisher || district || hasImage) && (
+        {(query || category !== 'all' || subtopic || publisher || district || hasImage) && (
           <button
             type="button"
             onClick={() => {
               setQuery('');
               setCategory('all');
+              setSubtopic('');
               setPublisher('');
               setDistrict('');
               setHasImage(false);
             }}
-            className="text-[#C8102E] font-semibold hover:underline"
+            className="text-[var(--brand-accent)] font-semibold hover:underline"
           >
             {t('ফিল্টার রিসেট করুন', 'Reset Filters')}
           </button>
         )}
       </div>
 
-      {/* Article Grid */}
       {loading && items.length === 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -296,12 +343,13 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
             onClick={() => {
               setMode('latest');
               setCategory('all');
+              setSubtopic('');
               setPublisher('');
               setDistrict('');
               setHasImage(false);
               setQuery('');
             }}
-            className="px-4 py-2 text-xs font-semibold text-white bg-[#0B192C] rounded-md"
+            className="px-4 py-2 text-xs font-semibold text-white bg-[var(--brand-primary)] rounded-md"
           >
             {t('সকল সর্বশেষ সংবাদ দেখুন', 'Show All Latest News')}
           </button>
@@ -317,14 +365,13 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
         </div>
       )}
 
-      {/* Infinite Scroll Sentinel + Manual Pagination Fallback */}
       <div ref={sentinelRef} className="pt-4 flex flex-col items-center justify-center gap-3">
         {hasMore && (
           <button
             type="button"
             disabled={loadingMore}
             onClick={() => void fetchFeed(page + 1, true)}
-            className="px-6 py-2.5 text-sm font-semibold text-white bg-[#0B192C] hover:bg-[#C8102E] rounded-md transition-colors disabled:opacity-60"
+            className="px-6 py-2.5 text-sm font-semibold text-white bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] rounded-md transition-colors disabled:opacity-60"
           >
             {loadingMore ? t('আরও সংবাদ লোড হচ্ছে...', 'Loading more news...') : t('আরও সংবাদ লোড করুন', 'Load More News')}
           </button>
@@ -338,7 +385,7 @@ export const LatestNewsPage: React.FC<LatestNewsPageProps> = ({ data }) => {
                 e.preventDefault();
                 navigateTo('/sources');
               }}
-              className="text-[#C8102E] font-semibold hover:underline inline-flex items-center gap-1"
+              className="text-[var(--brand-accent)] font-semibold hover:underline inline-flex items-center gap-1"
             >
               <span>{t('সব সংবাদমাধ্যম দেখুন', 'View All Publishers')}</span>
               <ExternalLink className="w-3 h-3" />

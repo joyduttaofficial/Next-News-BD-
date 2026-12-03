@@ -4,14 +4,22 @@ import {
   BarChart3,
   CheckCircle2,
   Clock,
+  Database,
   Download,
   ExternalLink,
   Eye,
+  FileSpreadsheet,
+  FolderKanban,
   Globe,
+  HeartPulse,
   ImagePlus,
+  Inbox,
+  KeyRound,
   Languages,
+  Layout,
   LayoutDashboard,
   Link2,
+  Lock,
   LogOut,
   Mail,
   Megaphone,
@@ -23,6 +31,7 @@ import {
   Settings,
   Shield,
   Sparkles,
+  Star,
   Timer,
   Trash2,
   Upload,
@@ -30,6 +39,17 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AdSlotBanner } from '../components/AdSlotBanner';
+import {
+  BackupConsolePanel,
+  CategoriesPanel,
+  ContactInboxPanel,
+  DailyReportPanel,
+  IntegrationsAndLogsPanel,
+  MediaLibraryPanel,
+  SecurityConsolePanel,
+  SystemHealthPanel,
+} from '../components/admin/AdminOperationsTabs';
+import { AdminWebsiteContentTab } from '../components/admin/AdminWebsiteContentTab';
 import { BangladeshMapSvg } from '../components/admin/BangladeshMapSvg';
 import { PublisherLogoSlider } from '../components/PublisherLogoSlider';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -64,13 +84,22 @@ interface AdminDashboardPageProps {
 
 type AdminTab =
   | 'overview'
+  | 'daily_report'
   | 'activity'
+  | 'website_content'
   | 'publishers'
+  | 'categories'
   | 'news'
   | 'analytics'
   | 'ads'
   | 'marketing'
+  | 'media'
+  | 'contacts'
   | 'users'
+  | 'security'
+  | 'health'
+  | 'backups'
+  | 'integrations'
   | 'settings';
 
 interface ReaderActivityPayload {
@@ -186,7 +215,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     logo_slider_enabled: 'true',
     logo_slider_speed: '38',
     logo_slider_pause_hover: 'true',
+    rss_global_interval_override: '0',
   });
+  const [priorityFilterOnly, setPriorityFilterOnly] = useState(false);
 
   const [analyticsData, setAnalyticsData] = useState<{
     summary: Record<string, number>;
@@ -283,6 +314,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     logs: Array<{ id: number; user_email: string; action: string; target_type: string; details: string; created_at: string }>;
   } | null>(null);
   const [newStaff, setNewStaff] = useState({ email: '', full_name: '', role_id: 'news_editor', password: '', two_factor_enabled: false });
+  const [totpReveal, setTotpReveal] = useState<{ email: string; secret: string; otpauthUri: string } | null>(null);
 
   const [settingsData, setSettingsData] = useState<{
     settings: Array<{ key: string; value: string }>;
@@ -352,6 +384,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             logo_slider_enabled: map.logo_slider_enabled || 'true',
             logo_slider_speed: map.logo_slider_speed || '38',
             logo_slider_pause_hover: map.logo_slider_pause_hover || 'true',
+            rss_global_interval_override: map.rss_global_interval_override || '0',
           });
         }
       } else if (tab === 'analytics') {
@@ -399,16 +432,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setTimeout(() => setStatusBanner(null), 5000);
   };
 
-  const navItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; show: boolean }> = [
-    { id: 'overview', label: t('সারসংক্ষেপ ও সংগ্রহ', 'Overview & Feeds'), icon: <LayoutDashboard className="w-4 h-4" />, show: true },
-    { id: 'activity', label: t('পাঠক কার্যকলাপ ও লিংক', 'Reader Activity & Links'), icon: <Activity className="w-4 h-4" />, show: canAccess('*') },
-    { id: 'publishers', label: t('সংবাদমাধ্যম ও সময়সূচি', 'Publishers & Schedule'), icon: <Rss className="w-4 h-4" />, show: canAccess('publishers:read') },
-    { id: 'news', label: t('সংবাদ ও এআই কিউ', 'News & AI Queue'), icon: <Newspaper className="w-4 h-4" />, show: canAccess('news:read') },
-    { id: 'analytics', label: t('ভিজিটর অ্যানালিটিক্স', 'Visitor Analytics'), icon: <BarChart3 className="w-4 h-4" />, show: canAccess('analytics:read') },
-    { id: 'ads', label: t('বিজ্ঞাপন ও আয়', 'Ads & Revenue'), icon: <Megaphone className="w-4 h-4" />, show: canAccess('ads:read') },
-    { id: 'marketing', label: t('মার্কেটিং ও ইউটিএম', 'Marketing & UTM'), icon: <Globe className="w-4 h-4" />, show: canAccess('marketing:read') },
-    { id: 'users', label: t('স্টাফ ও অডিট লগ', 'Staff & RBAC Logs'), icon: <Users className="w-4 h-4" />, show: canAccess('*') },
-    { id: 'settings', label: t('সেটিংস ও সংশোধন', 'SEO & Corrections'), icon: <Settings className="w-4 h-4" />, show: canAccess('settings:read') },
+  const navItems: Array<{ id: AdminTab; group: string; label: string; icon: React.ReactNode; show: boolean }> = [
+    { id: 'overview', group: 'Command', label: t('সারসংক্ষেপ ও ফিড', 'Overview & Feeds'), icon: <LayoutDashboard className="w-4 h-4" />, show: true },
+    { id: 'daily_report', group: 'Command', label: t('দৈনিক প্রতিবেদন', 'Daily Report'), icon: <FileSpreadsheet className="w-4 h-4" />, show: canAccess('analytics:read') },
+    { id: 'activity', group: 'Command', label: t('পাঠক কার্যকলাপ ও লিংক', 'Reader Activity'), icon: <Activity className="w-4 h-4" />, show: canAccess('*') },
+
+    { id: 'website_content', group: 'CMS & News', label: t('ওয়েবসাইট, লেআউট ও প্রতিষ্ঠাতা', 'Site, Layout & Founder'), icon: <Layout className="w-4 h-4" />, show: canAccess('settings:read') || canAccess('about:write') },
+    { id: 'publishers', group: 'CMS & News', label: t('সংবাদমাধ্যম (Top-10 ও সকল)', 'Publishers & Priority'), icon: <Rss className="w-4 h-4" />, show: canAccess('publishers:read') },
+    { id: 'categories', group: 'CMS & News', label: t('বিভাগ ও সাব-টপিক', 'Categories & Topics'), icon: <FolderKanban className="w-4 h-4" />, show: canAccess('categories:write') || canAccess('news:read') },
+    { id: 'news', group: 'CMS & News', label: t('সংবাদ ও এআই কিউ', 'News & AI Queue'), icon: <Newspaper className="w-4 h-4" />, show: canAccess('news:read') },
+    { id: 'media', group: 'CMS & News', label: t('মিডিয়া লাইব্রেরি', 'Media Library'), icon: <ImagePlus className="w-4 h-4" />, show: canAccess('media:read') || canAccess('about:write') || canAccess('ads:read') },
+
+    { id: 'analytics', group: 'Growth & Ads', label: t('ভিজিটর অ্যানালিটিক্স', 'Visitor Analytics'), icon: <BarChart3 className="w-4 h-4" />, show: canAccess('analytics:read') },
+    { id: 'ads', group: 'Growth & Ads', label: t('বিজ্ঞাপন ও আয়', 'Ads & Revenue'), icon: <Megaphone className="w-4 h-4" />, show: canAccess('ads:read') },
+    { id: 'marketing', group: 'Growth & Ads', label: t('মার্কেটিং ও ইউটিএম', 'Marketing & UTM'), icon: <Globe className="w-4 h-4" />, show: canAccess('marketing:read') },
+    { id: 'contacts', group: 'Growth & Ads', label: t('যোগাযোগ ইনবক্স', 'Contact Inbox'), icon: <Inbox className="w-4 h-4" />, show: canAccess('*') || canAccess('settings:read') },
+
+    { id: 'users', group: 'Governance', label: t('স্টাফ ও ১১টি রোল', 'Staff & 11 Roles'), icon: <Users className="w-4 h-4" />, show: canAccess('*') },
+    { id: 'security', group: 'Governance', label: t('নিরাপত্তা ও সেশন', 'Security & Sessions'), icon: <Lock className="w-4 h-4" />, show: canAccess('*') },
+    { id: 'health', group: 'Governance', label: t('সিস্টেম হেলথ মনিটর', 'System Health'), icon: <HeartPulse className="w-4 h-4" />, show: canAccess('health:read') || canAccess('*') },
+    { id: 'backups', group: 'Governance', label: t('ব্যাকআপ ও রিকভারি', 'Backups & Integrity'), icon: <Database className="w-4 h-4" />, show: canAccess('*') },
+    { id: 'integrations', group: 'Governance', label: t('API ও সিস্টেম লগ', 'APIs & System Logs'), icon: <KeyRound className="w-4 h-4" />, show: canAccess('*') },
+    { id: 'settings', group: 'Governance', label: t('সংশোধন ও সেটিংস', 'Corrections & Raw Config'), icon: <Settings className="w-4 h-4" />, show: canAccess('settings:read') },
   ];
 
   // Handlers
@@ -1414,7 +1459,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                   <label className="flex items-center gap-2 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded">
                     <input
                       type="checkbox"
@@ -1442,6 +1487,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       onChange={(e) => setSliderSettings({ ...sliderSettings, logo_slider_speed: e.target.value })}
                       className="w-20 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded"
                     />
+                  </div>
+                  <div className="flex items-center gap-2 p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded">
+                    <label htmlFor="global-rss-interval" className="font-semibold whitespace-nowrap">Global RSS Poll:</label>
+                    <select
+                      id="global-rss-interval"
+                      value={sliderSettings.rss_global_interval_override}
+                      onChange={(e) => setSliderSettings({ ...sliderSettings, rss_global_interval_override: e.target.value })}
+                      className="flex-1 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded"
+                    >
+                      <option value="0">Per Publisher</option>
+                      <option value="2">Every 2m</option>
+                      <option value="5">Every 5m</option>
+                      <option value="10">Every 10m</option>
+                      <option value="15">Every 15m</option>
+                    </select>
                   </div>
                 </div>
 
@@ -1657,7 +1717,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               )}
 
-              {/* Collection Schedule Summary Bar */}
+              {/* Collection Schedule & Top-10 Priority Filter Bar */}
               <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg flex flex-wrap items-center justify-between gap-4 text-xs">
                 <div>
                   <span className="text-slate-500 dark:text-slate-400 mr-2">
@@ -1667,13 +1727,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     {lastCollectedAt ? formatTime(lastCollectedAt, 'full') : '—'}
                   </strong>
                 </div>
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 mr-2">
-                    {t('সর্বশেষ সফল সিঙ্ক:', 'Last Successful Sync:')}
-                  </span>
-                  <strong className="font-mono-tabular text-emerald-700 dark:text-emerald-400">
-                    {lastSyncAt ? formatTime(lastSyncAt, 'full') : '—'}
-                  </strong>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setPriorityFilterOnly((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-semibold ${
+                      priorityFilterOnly
+                        ? 'bg-amber-500 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <Star className="w-3.5 h-3.5" />
+                    <span>
+                      {priorityFilterOnly
+                        ? t('Top-10 প্রাইওরিটি দেখানো হচ্ছে', 'Showing Priority Top 10')
+                        : t(`প্রাইওরিটি Top-10 (${num(publishers.filter((p) => Number(p.is_priority) === 1).length)})`, `Filter Priority Top-10 (${publishers.filter((p) => Number(p.is_priority) === 1).length})`)}
+                    </span>
+                  </button>
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 mr-2">
+                      {t('সর্বশেষ সফল সিঙ্ক:', 'Last Successful Sync:')}
+                    </span>
+                    <strong className="font-mono-tabular text-emerald-700 dark:text-emerald-400">
+                      {lastSyncAt ? formatTime(lastSyncAt, 'full') : '—'}
+                    </strong>
+                  </div>
                 </div>
               </div>
 
@@ -1682,7 +1760,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400">
                     <tr>
-                      <th className="p-3">#</th>
+                      <th className="p-3"># / Priority</th>
                       <th className="p-3">{t('প্ল্যাটফর্ম ও লোগো', 'Platform & Logo')}</th>
                       <th className="p-3">{t('কানেক্টের সময়', 'Connected At')}</th>
                       <th className="p-3">{t('সর্বশেষ সিঙ্ক / বিরতি', 'Last Sync / Poll')}</th>
@@ -1693,9 +1771,34 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {publishers.map((p) => (
+                    {publishers
+                      .filter((p) => !priorityFilterOnly || Number(p.is_priority) === 1)
+                      .map((p) => (
                       <tr key={p.id}>
-                        <td className="p-3 font-mono-tabular text-slate-500">#{p.logo_display_order ?? 100}</td>
+                        <td className="p-3 font-mono-tabular text-slate-500 whitespace-nowrap">
+                          <div>#{p.logo_display_order ?? 100}</div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch(`/api/admin/publishers/${p.id}`, {
+                                method: 'PATCH',
+                                headers: authHeaders(),
+                                body: JSON.stringify({ is_priority: Number(p.is_priority) !== 1 }),
+                              });
+                              onPublicDataChanged();
+                              void loadTab();
+                            }}
+                            title="Toggle Priority Top 10"
+                            className={`mt-1 inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                              Number(p.is_priority) === 1
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                : 'bg-slate-100 text-slate-500 dark:bg-slate-800'
+                            }`}
+                          >
+                            <Star className="w-2.5 h-2.5" />
+                            <span>{Number(p.is_priority) === 1 ? 'Top 10' : 'Standard'}</span>
+                          </button>
+                        </td>
                         <td className="p-3">
                           <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded border border-slate-200 bg-white flex items-center justify-center shrink-0 overflow-hidden p-0.5">
@@ -2725,7 +2828,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 }}
                 className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg space-y-3"
               >
-                <h2 className="text-sm font-bold">Create Role-Based Admin Staff Account (8 Roles)</h2>
+                <h2 className="text-sm font-bold">Create Role-Based Admin Staff Account (11 RBAC Roles + Optional TOTP 2FA)</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <input
                     required
@@ -2763,10 +2866,37 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     className="px-3 py-2 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded"
                   />
                 </div>
+                <label className="inline-flex items-center gap-2 text-xs mr-4">
+                  <input
+                    type="checkbox"
+                    checked={newStaff.two_factor_enabled}
+                    onChange={(e) => setNewStaff({ ...newStaff, two_factor_enabled: e.target.checked })}
+                  />
+                  <span>Enable RFC 6238 Authenticator 2FA immediately</span>
+                </label>
                 <button type="submit" className="px-4 py-2 text-xs font-semibold text-white bg-[#C8102E] rounded">
                   Create Staff Account
                 </button>
               </form>
+
+              {totpReveal && (
+                <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-xs space-y-2">
+                  <div className="flex items-center justify-between">
+                    <strong className="text-amber-900 dark:text-amber-200">
+                      Authenticator 2FA Secret Ready for {totpReveal.email}
+                    </strong>
+                    <button type="button" onClick={() => setTotpReveal(null)} className="underline">
+                      Dismiss
+                    </button>
+                  </div>
+                  <div>
+                    Base32 Secret: <code className="font-mono font-bold px-2 py-0.5 bg-white dark:bg-slate-900 rounded">{totpReveal.secret}</code>
+                  </div>
+                  <div className="font-mono text-[11px] break-all text-slate-600 dark:text-slate-400">
+                    URI: {totpReveal.otpauthUri}
+                  </div>
+                </div>
+              )}
 
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto">
                 <table className="w-full text-xs text-left">
@@ -2774,8 +2904,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <tr>
                       <th className="p-3">Staff Member</th>
                       <th className="p-3">Role</th>
+                      <th className="p-3">2FA</th>
                       <th className="p-3">Last Login</th>
-                      <th className="p-3 text-right">Status</th>
+                      <th className="p-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -2785,9 +2916,61 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <div className="font-bold">{u.full_name}</div>
                           <div className="text-slate-500">{u.email}</div>
                         </td>
-                        <td className="p-3">{u.role_name}</td>
+                        <td className="p-3">
+                          <select
+                            disabled={u.id === user.id}
+                            value={u.role_id}
+                            onChange={async (e) => {
+                              const res = await fetch(`/api/admin/users/${u.id}`, {
+                                method: 'PATCH',
+                                headers: authHeaders(),
+                                body: JSON.stringify({ role_id: e.target.value }),
+                              });
+                              if (res.ok) {
+                                notify('Role updated');
+                                void loadTab();
+                              } else {
+                                const j = await res.json();
+                                notify(j.error || 'Role update failed');
+                              }
+                            }}
+                            className="px-2 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded disabled:opacity-60"
+                          >
+                            {RBAC_ROLES.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="p-3">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const enable = !u.two_factor_enabled;
+                              const res = await fetch(`/api/admin/users/${u.id}/2fa`, {
+                                method: 'POST',
+                                headers: authHeaders(),
+                                body: JSON.stringify({ enabled: enable }),
+                              });
+                              const j = await res.json();
+                              if (res.ok) {
+                                if (j.secret) {
+                                  setTotpReveal({ email: u.email, secret: j.secret, otpauthUri: j.otpauthUri });
+                                }
+                                notify(enable ? `2FA TOTP enabled for ${u.email}` : `2FA disabled for ${u.email}`);
+                                void loadTab();
+                              }
+                            }}
+                            className={`px-2 py-1 rounded font-semibold ${
+                              u.two_factor_enabled ? 'bg-indigo-600 text-white' : 'border border-slate-300 dark:border-slate-700'
+                            }`}
+                          >
+                            {u.two_factor_enabled ? 'TOTP ON' : 'Enable 2FA'}
+                          </button>
+                        </td>
                         <td className="p-3 font-mono-tabular">{u.last_login_at ? formatTime(u.last_login_at, 'short') : 'Never'}</td>
-                        <td className="p-3 text-right">
+                        <td className="p-3 text-right whitespace-nowrap space-x-1.5">
                           <button
                             type="button"
                             disabled={u.id === user.id}
@@ -2805,6 +2988,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           >
                             {u.is_active ? 'Active' : 'Disabled'}
                           </button>
+                          {u.role_id !== 'super_admin' && (
+                            <button
+                              type="button"
+                              aria-label={`Delete ${u.email}`}
+                              onClick={async () => {
+                                const res = await fetch(`/api/admin/users/${u.id}`, {
+                                  method: 'DELETE',
+                                  headers: authHeaders(),
+                                });
+                                if (res.ok) {
+                                  notify(`Removed staff account ${u.email}`);
+                                  void loadTab();
+                                }
+                              }}
+                              className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -2938,6 +3140,39 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             </div>
           )}
+
+          {/* NEW MODULAR CONTROL CENTER TABS */}
+          {tab === 'daily_report' && (
+            <DailyReportPanel token={token} isSuperAdmin={canAccess('*')} onPublicDataChanged={onPublicDataChanged} notify={notify} />
+          )}
+          {tab === 'website_content' && (
+            <AdminWebsiteContentTab
+              token={token}
+              canEditSettings={canAccess('*')}
+              canEditAbout={canAccess('about:write')}
+              onPublicDataChanged={onPublicDataChanged}
+              notify={notify}
+            />
+          )}
+          {tab === 'categories' && (
+            <CategoriesPanel token={token} isSuperAdmin={canAccess('*')} onPublicDataChanged={onPublicDataChanged} notify={notify} />
+          )}
+          {tab === 'media' && (
+            <MediaLibraryPanel token={token} isSuperAdmin={canAccess('*')} onPublicDataChanged={onPublicDataChanged} notify={notify} />
+          )}
+          {tab === 'contacts' && (
+            <ContactInboxPanel token={token} isSuperAdmin={canAccess('*')} onPublicDataChanged={onPublicDataChanged} notify={notify} />
+          )}
+          {tab === 'security' && (
+            <SecurityConsolePanel token={token} isSuperAdmin={canAccess('*')} onPublicDataChanged={onPublicDataChanged} notify={notify} />
+          )}
+          {tab === 'health' && (
+            <SystemHealthPanel token={token} isSuperAdmin={canAccess('*')} onPublicDataChanged={onPublicDataChanged} notify={notify} />
+          )}
+          {tab === 'backups' && (
+            <BackupConsolePanel token={token} isSuperAdmin={canAccess('*')} onPublicDataChanged={onPublicDataChanged} notify={notify} />
+          )}
+          {tab === 'integrations' && <IntegrationsAndLogsPanel token={token} />}
         </main>
       </div>
     </div>

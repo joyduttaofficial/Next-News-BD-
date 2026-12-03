@@ -1,16 +1,18 @@
-import { AD_PLACEMENTS, RBAC_ROLES } from '../shared/bangladeshData';
+import { AD_PLACEMENTS, NEWS_CATEGORIES, RBAC_ROLES } from '../shared/bangladeshData';
+import { DEFAULT_HOMEPAGE_SECTIONS, inferTechEduSubtopic } from '../shared/platformHelpers';
 import { db } from './db';
 
 export function seedInitialData(): void {
   const now = new Date();
   const iso = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60 * 1000).toISOString();
 
-  // 1. Seed RBAC Roles
-  const insertRole = db.prepare(
-    'INSERT OR IGNORE INTO admin_roles (id, name, description, permissions_json) VALUES (?, ?, ?, ?)'
+  // 1. Seed / Synchronize RBAC Roles (10+ roles)
+  const upsertRole = db.prepare(
+    `INSERT INTO admin_roles (id, name, description, permissions_json) VALUES (?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, permissions_json = excluded.permissions_json`
   );
   for (const role of RBAC_ROLES) {
-    insertRole.run(role.id, role.name, role.description, JSON.stringify(role.permissions));
+    upsertRole.run(role.id, role.name, role.description, JSON.stringify(role.permissions));
   }
 
   // 2. Seed Ad Placements
@@ -482,21 +484,208 @@ export function seedInitialData(): void {
     );
   }
 
+  // Seed default Priority 10 flags if none marked yet
+  const priorityCount = (db.prepare('SELECT COUNT(*) as cnt FROM publishers WHERE is_priority = 1').get() as { cnt: number }).cnt;
+  if (priorityCount === 0) {
+    db.prepare('UPDATE publishers SET is_priority = 1 WHERE logo_display_order <= 10').run();
+  }
+
+  // Seed dynamic categories table idempotently
+  const insertCategory = db.prepare(
+    `INSERT OR IGNORE INTO categories (
+      id, slug, name_bn, name_en, description_bn, description_en, show_in_top_nav, is_visible, display_order, updated_at
+    ) VALUES (?, ?, ?, ?, '', '', ?, 1, ?, ?)`
+  );
+  NEWS_CATEGORIES.forEach((c, idx) => {
+    insertCategory.run(c.id, c.slug, c.nameBn, c.nameEn, c.showInTopNav ? 1 : 0, idx + 1, iso(500));
+  });
+
+  // Backfill subtopics on existing technology & education rows
+  const subRows = db
+    .prepare("SELECT id, category_id, title, ai_summary, original_url FROM articles WHERE category_id IN ('technology', 'education') AND subtopic IS NULL")
+    .all() as Array<{ id: string; category_id: string; title: string; ai_summary: string | null; original_url: string }>;
+  const subStmt = db.prepare('UPDATE articles SET subtopic = ? WHERE id = ?');
+  for (const sr of subRows) {
+    const st = inferTechEduSubtopic(sr.category_id, sr.title, sr.ai_summary || '', sr.original_url);
+    if (st) subStmt.run(st, sr.id);
+  }
+
   // Seed default site settings idempotently
   const insertSetting = db.prepare(
     'INSERT OR IGNORE INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)'
   );
-  insertSetting.run('site_title', 'NEXT NEWS BD — বাংলাদেশের এআই-চালিত জাতীয় সংবাদ প্ল্যাটফর্ম', iso(500));
-  insertSetting.run('seo_description', 'জাতীয়, রাজনীতি, অর্থনীতি, খেলাধুলা, আন্তর্জাতিক ও ৬৪ জেলার সর্বশেষ সংবাদ ও যাচাইকৃত বিশ্লেষণ।', iso(500));
-  insertSetting.run('breaking_ticker_enabled', 'true', iso(500));
-  insertSetting.run('ai_auto_summarize', 'true', iso(500));
-  insertSetting.run('analytics_retention_days', '90', iso(500));
-  insertSetting.run('ads_enabled', 'true', iso(500));
-  insertSetting.run('logo_slider_enabled', 'true', iso(500));
-  insertSetting.run('logo_slider_speed', '38', iso(500));
-  insertSetting.run('logo_slider_pause_hover', 'true', iso(500));
-  insertSetting.run('ad_notify_email', process.env.AD_NOTIFY_EMAIL || 'modernclothstore1983@gmail.com', iso(500));
-  insertSetting.run('ad_google_form_url', '', iso(500));
+  const defaultSettings: Array<[string, string]> = [
+    ['site_name', 'NEXT NEWS BD'],
+    ['site_title', 'NEXT NEWS BD — বাংলাদেশের এআই-চালিত জাতীয় সংবাদ প্ল্যাটফর্ম'],
+    ['site_tagline_bn', 'দ্রুত, নির্ভুল ও বহু-উৎস যাচাইকৃত জাতীয় ও আন্তর্জাতিক সংবাদ'],
+    ['site_tagline_en', 'AI-Powered National & International News Aggregation Platform'],
+    ['seo_description', 'জাতীয়, রাজনীতি, অর্থনীতি, খেলাধুলা, আন্তর্জাতিক ও ৬৪ জেলার সর্বশেষ সংবাদ ও যাচাইকৃত বিশ্লেষণ।'],
+    ['seo_title_template', '{title} | NEXT NEWS BD'],
+    ['site_url', ''],
+    ['contact_email', 'newsdesk@nextnewsbd.com'],
+    ['contact_phone', '+880 1700-000000'],
+    ['office_address_bn', 'ঢাকা, বাংলাদেশ'],
+    ['office_address_en', 'Dhaka, Bangladesh'],
+    ['footer_copyright_bn', '© ২০২৬ NEXT NEWS BD — সর্বস্বত্ব সংরক্ষিত। সকল প্রকাশিত সংবাদের মূল স্বত্ব সংশ্লিষ্ট সংবাদমাধ্যমের।'],
+    ['footer_copyright_en', '© 2026 NEXT NEWS BD — All rights reserved. Original journalism remains property of respective publishers.'],
+    ['social_facebook', ''],
+    ['social_x', ''],
+    ['social_youtube', ''],
+    ['social_linkedin', ''],
+    ['brand_logo_url', ''],
+    ['favicon_url', ''],
+    ['brand_primary_color', '#0B192C'],
+    ['brand_accent_color', '#C8102E'],
+    ['font_bengali', 'Hind Siliguri'],
+    ['font_english', 'Plus Jakarta Sans'],
+    ['font_size_base', '16px'],
+    ['header_show_clock', 'true'],
+    ['header_show_search', 'true'],
+    ['header_show_lang_toggle', 'true'],
+    ['header_show_theme_toggle', 'true'],
+    ['footer_show_publishers', 'true'],
+    ['footer_show_powered_by', 'true'],
+    ['homepage_sections_json', JSON.stringify(DEFAULT_HOMEPAGE_SECTIONS)],
+    ['articles_per_page', '24'],
+    ['maintenance_mode', 'false'],
+    ['maintenance_message_bn', 'প্ল্যাটফর্মের জরুরি কারিগরি উন্নয়ন চলছে। কিছুক্ষণের মধ্যেই আমরা ফিরছি।'],
+    ['maintenance_message_en', 'Scheduled maintenance is currently underway. NEXT NEWS BD will return shortly.'],
+    ['staff_login_enabled', 'true'],
+    ['session_timeout_hours', '12'],
+    ['rss_global_interval_override', '0'],
+    ['notify_on_feed_failure', 'true'],
+    ['notify_on_ad_inquiry', 'true'],
+    ['notify_on_contact', 'true'],
+    ['notify_on_correction', 'true'],
+    ['breaking_ticker_enabled', 'true'],
+    ['ai_auto_summarize', 'true'],
+    ['analytics_retention_days', '90'],
+    ['ads_enabled', 'true'],
+    ['logo_slider_enabled', 'true'],
+    ['logo_slider_speed', '38'],
+    ['logo_slider_pause_hover', 'true'],
+    ['ad_notify_email', process.env.AD_NOTIFY_EMAIL || 'modernclothstore1983@gmail.com'],
+    ['ad_google_form_url', ''],
+  ];
+  for (const [k, v] of defaultSettings) {
+    insertSetting.run(k, v, iso(500));
+  }
+
+  // Upgrade legacy default homepage section order once (if admin has not customized it)
+  try {
+    const existingHomeOrder = db
+      .prepare("SELECT value FROM site_settings WHERE key = 'homepage_sections_json'")
+      .get() as { value: string } | undefined;
+    if (existingHomeOrder?.value) {
+      const parsed = JSON.parse(existingHomeOrder.value) as Array<{ id: string }>;
+      const legacyIds = 'logo_slider,hero,breaking_ticker,quick_actions,coverage_stats,live_search,multi_source,category_sections,more_publishers';
+      if (Array.isArray(parsed) && parsed.map((p) => p.id).join(',') === legacyIds) {
+        db.prepare("UPDATE site_settings SET value = ?, updated_at = ? WHERE key = 'homepage_sections_json'").run(
+          JSON.stringify(DEFAULT_HOMEPAGE_SECTIONS),
+          new Date().toISOString()
+        );
+      }
+    }
+  } catch {
+    // ignore malformed JSON
+  }
+
+  // Seed default Founder Profile idempotently (editable in Super Admin -> Website Content -> About Us -> Founder Profile)
+  db.prepare(
+    `INSERT OR IGNORE INTO founder_profiles (
+      id, full_name, full_name_bn, designation, designation_bn,
+      short_bio, short_bio_bn, detailed_bio, detailed_bio_bn,
+      background, background_bn, vision, vision_bn,
+      image_url, image_alt, crop_position, frame_style, social_links_json,
+      is_enabled, display_order, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`
+  ).run(
+    'founder_primary',
+    'Joy Dutta',
+    'জয় দত্ত',
+    'Founder & Lead Technology Architect — Modern Innovix',
+    'প্রযুক্তিগত নির্মাতা, প্রতিষ্ঠাতা ও প্রধান সফটওয়্যার আর্কিটেক্ট — Modern Innovix',
+    'Founder of NEXT NEWS BD and Lead Architect at Modern Innovix, building transparent Bangladeshi digital media intelligence.',
+    'NEXT NEWS BD-এর প্রযুক্তিগত নির্মাতা ও Modern Innovix-এর প্রতিষ্ঠাতা। বাংলাদেশের ডিজিটাল সংবাদ ও প্রযুক্তিকে স্বচ্ছ ও গতিশীল করতে কাজ করছেন।',
+    'Joy Dutta leads Modern Innovix with a focus on real-time Bengali & English journalism aggregation, ethical publisher attribution, AI-assisted fact clustering, and high-availability web platforms tailored for Bangladesh.',
+    'জয় দত্ত বাংলাদেশের তথ্যপ্রযুক্তি ও ডিজিটাল গণমাধ্যম অবকাঠামো উন্নয়নে কাজ করছেন। তাঁর নেতৃত্বে Modern Innovix তৈরি করেছে NEXT NEWS BD — যেখানে মূল প্রকাশকের স্বত্ব ও লিংক অক্ষুণ্ণ রেখে দ্রুততম সময়ে যাচাইকৃত সংবাদ পাঠকের কাছে পৌঁছানো হয়।',
+    'Software Architecture, Newsroom Automation, Full-Stack Web Engineering & Applied AI Systems',
+    'সফটওয়্যার আর্কিটেকচার, নিউজরুম অটোমেশন, ফুল-স্ট্যাক ওয়েব ইঞ্জিনিয়ারিং এবং এআই সিস্টেম ডিজাইন',
+    'Building a fast, trustworthy, publisher-respecting news discovery ecosystem connecting Dhaka, all 64 districts, and global science & education.',
+    'ঢাকা থেকে ৬৪ জেলা এবং আন্তর্জাতিক বিজ্ঞান, প্রযুক্তি ও শিক্ষাকে যুক্ত করে বাংলাদেশের জন্য একটি বিশ্বস্ত, স্বচ্ছ ও আধুনিক ডিজিটাল সংবাদ ইকোসিস্টেম গড়ে তোলা।',
+    null,
+    'জয় দত্ত — প্রতিষ্ঠাতা ও প্রযুক্তিগত নির্মাতা, NEXT NEWS BD',
+    '50% 20%',
+    'rounded',
+    JSON.stringify({ email: 'newsdesk@nextnewsbd.com', website: '' }),
+    iso(500)
+  );
+
+  // Seed default About Us sections idempotently
+  const insertAbout = db.prepare(
+    `INSERT OR IGNORE INTO about_content (
+      id, section_key, title_bn, title_en, body_bn, body_en, is_visible, display_order, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`
+  );
+  const aboutSeed: Array<[string, string, string, string, string, string, number]> = [
+    [
+      'about_hero',
+      'hero',
+      'তথ্যের নতুন দিগন্ত: দ্রুত, নির্ভুল ও যাচাইকৃত সংবাদের আধুনিক প্ল্যাটফর্ম',
+      'A New Horizon of Information: Fast, Accurate & Verified Digital News Intelligence',
+      'বর্তমান ডিজিটাল যুগে প্রতিদিন অসংখ্য তথ্যের ভিড়ে আসল ও নির্ভরযোগ্য সংবাদ খুঁজে পাওয়া বেশ চ্যালেঞ্জিং। পাঠকদের এই সমস্যার আধুনিক ও প্রযুক্তিগত সমাধান হিসেবে যাত্রা শুরু করেছে Next News BD (নেক্সট নিউজ বিডি)। এটি বাংলাদেশের অন্যতম আধুনিক, স্বচ্ছ এবং এআই-সমর্থিত সংবাদ এগ্রিগেশন ও মিডিয়া ইন্টেলিজেন্স প্ল্যাটফর্ম।',
+      'In today’s fast-moving digital era, finding verified and reliable news amid information overload is challenging. NEXT NEWS BD is Bangladesh’s modern, transparent, AI-assisted news aggregation and media intelligence platform.',
+      1,
+    ],
+    [
+      'about_mission',
+      'mission',
+      'আমাদের লক্ষ্য ও উদ্দেশ্য (Mission)',
+      'Our Mission',
+      'আমাদের মূল লক্ষ্য হলো দেশের শীর্ষস্থানীয় জাতীয় দৈনিক, টেলিভিশন চ্যানেল, অনলাইন নিউজ পোর্টাল এবং আন্তর্জাতিক সংবাদমাধ্যমগুলোর খবরকে একক প্ল্যাটফর্মে সুশৃঙ্খলভাবে উপস্থাপন করা — যাতে পাঠকরা সহজেই মূল প্রকাশকের সূত্র যাচাই করে নির্ভরযোগ্য সংবাদ পড়তে পারেন।',
+      'Our mission is to bring trusted national dailies, TV digital portals, regional outlets, and international newsrooms together cleanly while always linking directly back to the original publisher.',
+      2,
+    ],
+    [
+      'about_vision',
+      'vision',
+      'আমাদের দৃষ্টিভঙ্গি (Vision)',
+      'Our Vision',
+      'গুজবমুক্ত ও তথ্যসমৃদ্ধ সমাজ বিনির্মাণে পাঠকদের হাতে এমন একটি ডিজিটাল মাধ্যম তুলে দেওয়া, যা বাংলাদেশের ৬৪ জেলা থেকে শুরু করে বিশ্ব অঙ্গনের অর্থনীতি, প্রযুক্তি ও শিক্ষার সংবাদ মুহূর্তেই তুলে ধরে।',
+      'To empower readers across all 64 districts of Bangladesh and the diaspora with instant, rumor-free access to national, regional, technology, and global education news.',
+      3,
+    ],
+    [
+      'about_coverage',
+      'coverage',
+      'আমাদের প্রযুক্তি ও সংবাদ কভারেজ',
+      'Technology, 64 Districts & Global Coverage',
+      'সারা দেশের ৬৪ জেলা, ৮ বিভাগ, জাতীয় রাজনীতি, অর্থনীতি, খেলাধুলা, প্রযুক্তি (AI, বিজ্ঞান, সাইবার নিরাপত্তা) এবং আন্তর্জাতিক শিক্ষা ও গবেষণা — প্রতিটি বিষয় স্বয়ংক্রিয়ভাবে সুশৃঙ্খল ও বহু-উৎস যাচাই কাঠামোয় সংযুক্ত রয়েছে।',
+      'Covering all 64 Bangladeshi districts, 8 divisions, politics, economy, sports, technology (AI, science, cybersecurity), and international education & research.',
+      4,
+    ],
+    [
+      'about_pledge',
+      'pledge',
+      'সত্যতা ও কপিরাইটের প্রতি অঙ্গীকার',
+      'Accuracy, Attribution & Copyright Commitment',
+      'আমরা মূল সংবাদমাধ্যমের কপিরাইট ও মেধাস্বত্বকে সর্বোচ্চ সম্মান করি। প্রতিটি সংবাদের মূল ছবির স্বত্ব সংশ্লিষ্ট প্রকাশকের নামে উল্লেখ থাকে এবং বিস্তারিত পড়ার জন্য পাঠকদের সরাসরি মূল সংবাদ লিংকে পাঠানো হয়।',
+      'We strictly respect publisher copyright: headlines, original image credits, and concise metadata link directly to the original publisher without scraping full unlicensed articles.',
+      5,
+    ],
+    [
+      'about_powered_by',
+      'powered_by',
+      'আধুনিক ও বুদ্ধিবৃত্তিক কারিগরি পরিচালনায়: Modern Innovix',
+      'Technology & Operations: Modern Innovix',
+      'Next News BD সম্পূর্ণরূপে Modern Innovix-এর তত্ত্বাবধানে পরিচালিত একটি প্রযুক্তিগত উদ্যোগ। হাই-অ্যাভেইলেবিলিটি অবকাঠামো, বাংলা-ইংরেজি দ্বিভাষিক সিস্টেম এবং এআই-সহায়ক তথ্য ক্লাস্টারিংয়ের মাধ্যমে প্ল্যাটফর্মটি পরিচালিত হচ্ছে।',
+      'NEXT NEWS BD is engineered and operated under Modern Innovix with bilingual Bengali/English support, ethical aggregation pipelines, and real-time analytics.',
+      6,
+    ],
+  ];
+  for (const [id, key, tBn, tEn, bBn, bEn, order] of aboutSeed) {
+    insertAbout.run(id, key, tBn, tEn, bBn, bEn, order, iso(500));
+  }
 
   // Only seed starter sample articles & ads when database is brand new
   const articleCount = (db.prepare('SELECT COUNT(*) as cnt FROM articles').get() as { cnt: number }).cnt;

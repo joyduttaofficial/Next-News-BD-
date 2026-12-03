@@ -286,6 +286,106 @@ export function initDatabase(): void {
       message TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS founder_profiles (
+      id TEXT PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      full_name_bn TEXT NOT NULL,
+      designation TEXT NOT NULL,
+      designation_bn TEXT NOT NULL,
+      short_bio TEXT NOT NULL,
+      short_bio_bn TEXT NOT NULL,
+      detailed_bio TEXT NOT NULL,
+      detailed_bio_bn TEXT NOT NULL,
+      background TEXT NOT NULL,
+      background_bn TEXT NOT NULL,
+      vision TEXT NOT NULL,
+      vision_bn TEXT NOT NULL,
+      image_url TEXT,
+      image_alt TEXT NOT NULL DEFAULT 'Founder Portrait',
+      crop_position TEXT NOT NULL DEFAULT '50% 20%',
+      frame_style TEXT NOT NULL DEFAULT 'rounded',
+      social_links_json TEXT NOT NULL DEFAULT '{}',
+      is_enabled INTEGER NOT NULL DEFAULT 1,
+      display_order INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS about_content (
+      id TEXT PRIMARY KEY,
+      section_key TEXT UNIQUE NOT NULL,
+      title_bn TEXT NOT NULL,
+      title_en TEXT NOT NULL,
+      body_bn TEXT NOT NULL,
+      body_en TEXT NOT NULL,
+      is_visible INTEGER NOT NULL DEFAULT 1,
+      display_order INTEGER NOT NULL DEFAULT 10,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS media_assets (
+      id TEXT PRIMARY KEY,
+      filename TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      byte_size INTEGER NOT NULL,
+      width INTEGER NOT NULL DEFAULT 0,
+      height INTEGER NOT NULL DEFAULT 0,
+      category TEXT NOT NULL DEFAULT 'general',
+      alt_text TEXT NOT NULL DEFAULT '',
+      attribution TEXT NOT NULL DEFAULT '',
+      license_info TEXT NOT NULL DEFAULT '',
+      crop_position TEXT NOT NULL DEFAULT '50% 50%',
+      data BLOB NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS backups_log (
+      id TEXT PRIMARY KEY,
+      filename TEXT NOT NULL,
+      byte_size INTEGER NOT NULL DEFAULT 0,
+      integrity_status TEXT NOT NULL DEFAULT 'pending',
+      articles_count INTEGER NOT NULL DEFAULT 0,
+      publishers_count INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS contact_messages (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'unread',
+      admin_note TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS categories (
+      id TEXT PRIMARY KEY,
+      slug TEXT UNIQUE NOT NULL,
+      name_bn TEXT NOT NULL,
+      name_en TEXT NOT NULL,
+      description_bn TEXT DEFAULT '',
+      description_en TEXT DEFAULT '',
+      show_in_top_nav INTEGER NOT NULL DEFAULT 0,
+      is_visible INTEGER NOT NULL DEFAULT 1,
+      display_order INTEGER NOT NULL DEFAULT 10,
+      seo_title TEXT DEFAULT '',
+      seo_description TEXT DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS rss_job_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trigger_type TEXT NOT NULL,
+      publishers_checked INTEGER NOT NULL DEFAULT 0,
+      items_inserted INTEGER NOT NULL DEFAULT 0,
+      errors_count INTEGER NOT NULL DEFAULT 0,
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      summary TEXT,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Idempotent migrations for pre-existing nextnews.db databases
@@ -294,16 +394,21 @@ export function initDatabase(): void {
   ensureColumn('publishers', 'logo_url', 'TEXT');
   ensureColumn('publishers', 'logo_visible', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('publishers', 'logo_display_order', 'INTEGER NOT NULL DEFAULT 100');
+  ensureColumn('publishers', 'is_priority', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('publishers', 'image_permission', "TEXT NOT NULL DEFAULT 'og_permitted'");
   ensureColumn('publishers', 'requires_reauth', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('publishers', 'last_success_at', 'TEXT');
   ensureColumn('publishers', 'retry_count', 'INTEGER NOT NULL DEFAULT 0');
 
+  ensureColumn('articles', 'subtopic', 'TEXT');
   ensureColumn('articles', 'image_source_type', "TEXT NOT NULL DEFAULT 'none'");
   ensureColumn('articles', 'image_caption', 'TEXT');
   ensureColumn('articles', 'image_checked_at', 'TEXT');
   ensureColumn('articles', 'image_broken', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('analytics_events', 'target_url', 'TEXT');
+
+  ensureColumn('admin_sessions', 'ip_hash', 'TEXT');
+  ensureColumn('admin_sessions', 'revoked', 'INTEGER NOT NULL DEFAULT 0');
 
   ensureColumn('ad_campaigns', 'creative_images_json', "TEXT DEFAULT '[]'");
   ensureColumn('ad_campaigns', 'animation_style', "TEXT NOT NULL DEFAULT 'fade_slide'");
@@ -312,6 +417,9 @@ export function initDatabase(): void {
   ensureColumn('ad_campaigns', 'cta_label_en', 'TEXT');
 
   db.exec('CREATE INDEX IF NOT EXISTS idx_publishers_slug ON publishers(slug)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_articles_subtopic ON articles(category_id, subtopic, published_at DESC)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_analytics_session ON analytics_events(session_hash, article_id, event_type, created_at DESC)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_media_category ON media_assets(category, created_at DESC)');
 
   // Never display AI-generated local artwork or unresolvable generic share-logo placeholders as news photographs
   db.prepare(

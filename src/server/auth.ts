@@ -67,13 +67,24 @@ export function recordLoginAttempt(identifier: string, success: boolean): void {
   );
 }
 
-export function createAdminSession(userId: string, userAgent?: string): { token: string; expiresAt: string } {
+export function hashClientIp(ip?: string | null): string {
+  if (!ip) return 'unknown';
+  return crypto.createHash('sha256').update(`nn_ip:${ip}`).digest('hex').slice(0, 16);
+}
+
+export function createAdminSession(
+  userId: string,
+  userAgent?: string,
+  ipAddress?: string,
+  ttlHours = 12
+): { token: string; expiresAt: string } {
   const token = crypto.randomBytes(32).toString('hex');
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + 12 * 60 * 60 * 1000).toISOString();
+  const safeHours = Math.min(168, Math.max(1, ttlHours || 12));
+  const expiresAt = new Date(now.getTime() + safeHours * 60 * 60 * 1000).toISOString();
   db.prepare(
-    'INSERT INTO admin_sessions (token, user_id, expires_at, created_at, user_agent) VALUES (?, ?, ?, ?, ?)'
-  ).run(token, userId, expiresAt, now.toISOString(), userAgent || '');
+    'INSERT INTO admin_sessions (token, user_id, expires_at, created_at, user_agent, ip_hash, revoked) VALUES (?, ?, ?, ?, ?, ?, 0)'
+  ).run(token, userId, expiresAt, now.toISOString(), (userAgent || '').slice(0, 220), hashClientIp(ipAddress));
   return { token, expiresAt };
 }
 
@@ -101,7 +112,7 @@ export function getAdminByToken(token: string): AuthenticatedAdmin | null {
   const row = db
     .prepare(
       `SELECT u.id, u.email, u.full_name, u.role_id, u.custom_permissions_json, u.two_factor_enabled, u.is_active,
-              r.name as role_name, r.permissions_json, s.expires_at
+              r.name as role_name, r.permissions_json, s.expires_at, COALESCE(s.revoked, 0) as revoked
        FROM admin_sessions s
        JOIN admin_users u ON u.id = s.user_id
        JOIN admin_roles r ON r.id = u.role_id
@@ -119,11 +130,12 @@ export function getAdminByToken(token: string): AuthenticatedAdmin | null {
         role_name: string;
         permissions_json: string;
         expires_at: string;
+        revoked: number;
       }
     | undefined;
 
   if (!row) return null;
-  if (!row.is_active || new Date(row.expires_at).getTime() < Date.now()) {
+  if (row.revoked || !row.is_active || new Date(row.expires_at).getTime() < Date.now()) {
     db.prepare('DELETE FROM admin_sessions WHERE token = ?').run(token);
     return null;
   }
@@ -172,6 +184,28 @@ export function requireAdminAuth(requiredPermission?: string) {
       }
     }
 
+    req.adminUser = admin;
+    next();
+  };
+}
+
+export function requireSuperAdmin() {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const authHeader = req.headers.authorization || '';
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (!match) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const admin = getAdminByToken(match[1].trim());
+    if (!admin) {
+      res.status(401).json({ error: 'Session invalid or expired' });
+      return;
+    }
+    if (admin.roleId !== 'super_admin') {
+      res.status(403).json({ error: 'Super Admin privileges required for this action' });
+      return;
+    }
     req.adminUser = admin;
     next();
   };
