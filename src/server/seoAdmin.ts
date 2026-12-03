@@ -3,6 +3,7 @@
 //
 // Reads need `settings:read`; every write needs Super Admin (`*`) and is
 // recorded in admin_audit_logs.
+import dns from 'dns';
 import type { Express, Request, Response } from 'express';
 import { logAdminAudit, requireAdminAuth } from './auth';
 import { db } from './db';
@@ -191,10 +192,21 @@ export function registerSeoAdminRoutes(app: Express): void {
   const read = requireAdminAuth('settings:read');
   const write = requireAdminAuth('*');
 
-  app.get('/api/admin/seo/overview', read, (req, res) => {
+  app.get('/api/admin/seo/overview', read, async (req, res) => {
     const base = getSiteUrl(req);
+    const audit = seoAudit(base);
+    // Search Console can also be verified with a DNS TXT record (no meta tag).
+    try {
+      const txt = (await dns.promises.resolveTxt(new URL(base).hostname)).flat();
+      if (txt.some((t) => t.startsWith('google-site-verification='))) {
+        const gsc = audit.checks.find((c) => c.id === 'gsc');
+        if (gsc) gsc.ok = true;
+      }
+    } catch {
+      // DNS lookup failed; keep the meta-tag based result
+    }
     res.json({
-      audit: seoAudit(base),
+      audit,
       settingDefs: SEO_SETTING_DEFS,
       settings: getSeoSettings(),
       backlinkStatuses: BACKLINK_STATUSES,

@@ -213,7 +213,7 @@ export const SEO_SETTING_DEFS: SeoSettingDef[] = [
   { key: 'google_site_verification', group: 'verification', labelBn: 'Google Search Console যাচাই কোড', labelEn: 'Google Search Console verification', type: 'text', default: '', help: 'HTML tag পদ্ধতির content="..." অংশটি' },
   { key: 'bing_site_verification', group: 'verification', labelBn: 'Bing Webmaster যাচাই কোড', labelEn: 'Bing Webmaster verification', type: 'text', default: '' },
   { key: 'yandex_site_verification', group: 'verification', labelBn: 'Yandex যাচাই কোড', labelEn: 'Yandex verification', type: 'text', default: '' },
-  { key: 'ga4_measurement_id', group: 'verification', labelBn: 'Google Analytics 4 ID (G-XXXX)', labelEn: 'Google Analytics 4 ID (G-XXXX)', type: 'text', default: '' },
+  { key: 'ga4_measurement_id', group: 'verification', labelBn: 'Google Analytics 4 ID (G-XXXX)', labelEn: 'Google Analytics 4 ID (G-XXXX)', type: 'text', default: 'G-Z8KCS742V4', help: 'NEXT NEWS BD GA4 property (created 2026-12-03)' },
   { key: 'gtm_container_id', group: 'verification', labelBn: 'Google Tag Manager ID (GTM-XXXX)', labelEn: 'Google Tag Manager ID (GTM-XXXX)', type: 'text', default: '' },
 
   {
@@ -1363,7 +1363,7 @@ export function seoAudit(base: string) {
   const sitemapCount = sitemapEntries(base).length;
   const newsSitemapCount = newsSitemapRows().length;
   const checks = [
-    { id: 'gsc', ok: Boolean(s.google_site_verification), label: 'Google Search Console verification code set' },
+    { id: 'gsc', ok: Boolean(s.google_site_verification), label: 'Google Search Console verified (meta tag or DNS TXT record)' },
     { id: 'bing', ok: Boolean(s.bing_site_verification), label: 'Bing Webmaster verification code set' },
     { id: 'ga4', ok: Boolean(s.ga4_measurement_id || s.gtm_container_id), label: 'Google Analytics 4 or Tag Manager configured' },
     { id: 'social', ok: socialProfiles(s).length > 0, label: 'Official social profiles added (sameAs)' },
