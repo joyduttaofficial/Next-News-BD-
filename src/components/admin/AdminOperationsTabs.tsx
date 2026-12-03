@@ -220,7 +220,7 @@ export const DailyReportPanel: React.FC<SharedAdminProps> = ({ token, notify }) 
  * 2. REAL SYSTEM HEALTH MONITOR
  * ========================================================================== */
 export const SystemHealthPanel: React.FC<SharedAdminProps> = ({ token }) => {
-  const { formatTime } = useLanguage();
+  const { t, formatTime } = useLanguage();
   const [health, setHealth] = useState<{
     overallStatus: 'healthy' | 'degraded' | 'critical';
     warnings: string[];
@@ -320,9 +320,9 @@ export const SystemHealthPanel: React.FC<SharedAdminProps> = ({ token }) => {
           <div className="flex items-center gap-2.5">
             <HeartPulse className="w-5 h-5 text-[#C8102E]" />
             <div>
-              <h2 className="text-base font-bold">Real-Time System Health Monitor</h2>
+              <h2 className="text-base font-bold">{t('রিয়েল-টাইম সিস্টেম হেলথ মনিটর', 'Real-Time System Health Monitor')}</h2>
               <p className="text-xs text-slate-500">
-                Live runtime probes (no static placeholders) · Checked {formatTime(health.checkedAt, 'full')}
+                {t('লাইভ সার্ভার ডায়াগনস্টিকস ও ডাটাবেজ অবস্থা', 'Live runtime probes')} · {t('যাচাই', 'Checked')} {formatTime(health.checkedAt, 'full')}
               </p>
             </div>
           </div>
@@ -432,7 +432,7 @@ export const SystemHealthPanel: React.FC<SharedAdminProps> = ({ token }) => {
  * 3. VERIFIED SQLITE BACKUP & RECOVERY CONSOLE
  * ========================================================================== */
 export const BackupConsolePanel: React.FC<SharedAdminProps> = ({ token, notify }) => {
-  const { formatTime } = useLanguage();
+  const { t, formatTime } = useLanguage();
   const [backups, setBackups] = useState<
     Array<{
       id: string;
@@ -497,9 +497,9 @@ export const BackupConsolePanel: React.FC<SharedAdminProps> = ({ token, notify }
     <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold">Database Backup & Integrity Verification</h2>
+          <h2 className="text-base font-bold">{t('ডাটাবেজ ব্যাকআপ ও অখণ্ডতা যাচাই', 'Database Backup & Integrity Verification')}</h2>
           <p className="text-xs text-slate-500">
-            Creates consistent SQLite snapshots via native backup API and runs PRAGMA integrity_check.
+            {t('SQLite স্ন্যাপশট তৈরি করে এবং PRAGMA integrity_check চালায়।', 'Creates consistent SQLite snapshots via native backup API and runs PRAGMA integrity_check.')}
           </p>
         </div>
         <button
@@ -509,12 +509,12 @@ export const BackupConsolePanel: React.FC<SharedAdminProps> = ({ token, notify }
           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#C8102E] hover:bg-[#0B192C] rounded disabled:opacity-60"
         >
           <Database className="w-3.5 h-3.5" />
-          <span>{busy ? 'Creating Snapshot...' : 'Create Verified Backup'}</span>
+          <span>{busy ? t('তৈরি হচ্ছে...', 'Creating Snapshot...') : t('নতুন ব্যাকআপ তৈরি করুন', 'Create Verified Backup')}</span>
         </button>
       </div>
 
       {backups.length === 0 ? (
-        <p className="text-xs text-slate-500 py-6 text-center">No backups created yet. Click "Create Verified Backup" above.</p>
+        <p className="text-xs text-slate-500 py-6 text-center">{t('এখনো কোনো ব্যাকআপ তৈরি করা হয়নি।', 'No backups created yet. Click "Create Verified Backup" above.')}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
@@ -591,6 +591,7 @@ export const BackupConsolePanel: React.FC<SharedAdminProps> = ({ token, notify }
  * 4. CENTRALIZED MEDIA LIBRARY
  * ========================================================================== */
 export const MediaLibraryPanel: React.FC<SharedAdminProps> = ({ token, notify }) => {
+  const { t } = useLanguage();
   const [assets, setAssets] = useState<MediaAsset[]>([]);
   const [filterCat, setFilterCat] = useState('');
   const [uploadCat, setUploadCat] = useState('general');
@@ -613,9 +614,11 @@ export const MediaLibraryPanel: React.FC<SharedAdminProps> = ({ token, notify })
         <div>
           <h2 className="text-base font-bold flex items-center gap-2">
             <ImagePlus className="w-4 h-4 text-[#C8102E]" />
-            <span>Centralized Media Library (SQLite Persistent Storage)</span>
+            <span>{t('কেন্দ্রীয় মিডিয়া লাইব্রেরি', 'Centralized Media Library (SQLite Persistent Storage)')}</span>
           </h2>
-          <p className="text-xs text-slate-500">Upload & reuse verified founder portraits, site logos, publisher marks, and ad creatives.</p>
+          <p className="text-xs text-slate-500">
+            {t('প্রতিষ্ঠাতার ছবি, সাইট লোগো, প্রকাশক মার্ক এবং বিজ্ঞাপনের ছবি আপলোড ও ব্যবস্থাপনা।', 'Upload & reuse verified founder portraits, site logos, publisher marks, and ad creatives.')}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -922,7 +925,7 @@ export const CategoriesPanel: React.FC<SharedAdminProps> = ({ token, onPublicDat
  * 6. SECURITY CENTER (SESSIONS, 2FA TOTP, POLICY, LOGIN ATTEMPTS)
  * ========================================================================== */
 export const SecurityConsolePanel: React.FC<SharedAdminProps> = ({ token, notify }) => {
-  const { formatTime } = useLanguage();
+  const { t, formatTime } = useLanguage();
   const [sec, setSec] = useState<{
     sessions: Array<{ token_prefix: string; is_current: number; email: string; full_name: string; role_id: string; created_at: string; expires_at: string; user_agent: string; ip_hash: string }>;
     loginAttempts: Array<{ id: number; identifier: string; success: number; attempted_at: string }>;
@@ -947,9 +950,11 @@ export const SecurityConsolePanel: React.FC<SharedAdminProps> = ({ token, notify
           <div>
             <h2 className="text-base font-bold flex items-center gap-2">
               <Lock className="w-4 h-4 text-[#C8102E]" />
-              <span>Security Policy & Session Management</span>
+              <span>{t('নিরাপত্তা নীতি ও সক্রিয় সেশন নিয়ন্ত্রণ', 'Security Policy & Session Management')}</span>
             </h2>
-            <p className="text-xs text-slate-500">Control staff sign-in policy, session lifetimes, and revoke active admin tokens.</p>
+            <p className="text-xs text-slate-500">
+              {t('স্টাফ লগইন নীতি, সেশনের মেয়াদ ও সক্রিয় এডমিন টোকেন নিয়ন্ত্রণ করুন।', 'Control staff sign-in policy, session lifetimes, and revoke active admin tokens.')}
+            </p>
           </div>
         </div>
 
@@ -1092,7 +1097,7 @@ export const SecurityConsolePanel: React.FC<SharedAdminProps> = ({ token, notify
  * 7. CONTACT MESSAGES INBOX, INTEGRATIONS & SYSTEM LOGS
  * ========================================================================== */
 export const ContactInboxPanel: React.FC<SharedAdminProps> = ({ token, isSuperAdmin, notify }) => {
-  const { formatTime } = useLanguage();
+  const { t, num, formatTime } = useLanguage();
   const [messages, setMessages] = useState<
     Array<{ id: string; name: string; email: string; subject: string; message: string; status: string; created_at: string }>
   >([]);
@@ -1110,10 +1115,12 @@ export const ContactInboxPanel: React.FC<SharedAdminProps> = ({ token, isSuperAd
     <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg space-y-4">
       <h2 className="text-base font-bold flex items-center gap-2">
         <Inbox className="w-4 h-4 text-[#C8102E]" />
-        <span>Public Contact Inbox ({messages.length})</span>
+        <span>{t('পাবলিক যোগাযোগ ইনবক্স', 'Public Contact Inbox')} ({num(messages.length)})</span>
       </h2>
       {messages.length === 0 ? (
-        <p className="text-xs text-slate-500 py-6 text-center">No public contact messages received yet.</p>
+        <p className="text-xs text-slate-500 py-6 text-center">
+          {t('এখনো কোনো যোগাযোগ বার্তা পাওয়া যায়নি।', 'No public contact messages received yet.')}
+        </p>
       ) : (
         <div className="space-y-3 text-xs">
           {messages.map((m) => (
@@ -1170,7 +1177,7 @@ export const ContactInboxPanel: React.FC<SharedAdminProps> = ({ token, isSuperAd
 };
 
 export const IntegrationsAndLogsPanel: React.FC<{ token: string }> = ({ token }) => {
-  const { formatTime } = useLanguage();
+  const { t, formatTime } = useLanguage();
   const [integrations, setIntegrations] = useState<
     Array<{ id: string; name: string; configured: boolean; envVar: string; scope: string }>
   >([]);
@@ -1196,7 +1203,7 @@ export const IntegrationsAndLogsPanel: React.FC<{ token: string }> = ({ token })
       <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg space-y-4">
         <h2 className="text-base font-bold flex items-center gap-2">
           <KeyRound className="w-4 h-4 text-[#C8102E]" />
-          <span>API & Environment Integrations Status (Secrets Masked)</span>
+          <span>{t('এপিআই ও এনভায়রনমেন্ট ইন্টিগ্রেশন অবস্থা', 'API & Environment Integrations Status (Secrets Masked)')}</span>
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           {integrations.map((item) => (

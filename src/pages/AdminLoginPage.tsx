@@ -227,7 +227,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onAuthenticated 
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@nextnewsbd.example"
+                placeholder="name@yourdomain.com"
                 className="w-full px-3.5 py-2.5 text-sm bg-slate-950 border border-slate-700 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-[#C8102E]"
               />
             </div>

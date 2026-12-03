@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
+import { analyzeArticleWithAi } from './aiEngine';
 import { getAdminByToken, logAdminAudit, requireAdminAuth, requireSuperAdmin } from './auth';
 import { db } from './db';
 import {
@@ -9,7 +10,13 @@ import {
   resolveBackupFilePath,
   verifySqliteFileIntegrity,
 } from './maintenanceAndBackup';
+import { getWorkerStatusSnapshot } from './rssCollector';
 import { buildOtpAuthUri, generateBase32Secret } from './totp';
+import {
+  computeAiPipelineStats,
+  computeCategoryDistribution,
+  computePendingActionCounts,
+} from '../shared/adminMetrics';
 import { escapeCsvCell, getDhakaDateString } from '../shared/platformHelpers';
 
 export function verifyImageMagicBytes(buf: Buffer, mimeType: string): { valid: boolean; ext: string } {
@@ -887,6 +894,218 @@ export function buildAdminOpsRouter(recent5xxGetter: () => number): express.Rout
     const auditLogs = db.prepare('SELECT * FROM admin_audit_logs ORDER BY created_at DESC LIMIT 100').all();
     const rssHistory = db.prepare('SELECT * FROM rss_job_history ORDER BY created_at DESC LIMIT 30').all();
     res.json({ systemLogs, auditLogs, rssHistory });
+  });
+
+  // ============================
+  // LIVE EXECUTIVE PULSE (10s AUTO-SYNC)
+  // ============================
+  router.get('/live-pulse', requireAdminAuth(), (_req, res) => {
+    const nowMs = Date.now();
+    const todayStart = new Date();
+    todayStart.setUTCHours(0, 0, 0, 0);
+    const todayIso = todayStart.toISOString();
+    const fifteenMinsAgo = new Date(nowMs - 15 * 60 * 1000).toISOString();
+    const oneHourAgo = new Date(nowMs - 60 * 60 * 1000).toISOString();
+
+    const activeVisitors15m = (
+      db.prepare('SELECT COUNT(DISTINCT session_hash) as cnt FROM analytics_events WHERE created_at >= ?').get(fifteenMinsAgo) as {
+        cnt: number;
+      }
+    ).cnt;
+    const visitorsToday = (
+      db.prepare('SELECT COUNT(DISTINCT session_hash) as cnt FROM analytics_events WHERE created_at >= ?').get(todayIso) as {
+        cnt: number;
+      }
+    ).cnt;
+    const articlesLastHour = (
+      db.prepare('SELECT COUNT(*) as cnt FROM articles WHERE created_at >= ?').get(oneHourAgo) as { cnt: number }
+    ).cnt;
+    const totalPublishedArticles = (
+      db.prepare("SELECT COUNT(*) as cnt FROM articles WHERE status = 'published'").get() as { cnt: number }
+    ).cnt;
+
+    const pendingReviews = (
+      db.prepare("SELECT COUNT(*) as cnt FROM articles WHERE status = 'editorial_review'").get() as { cnt: number }
+    ).cnt;
+    const unreadContacts = (
+      db.prepare("SELECT COUNT(*) as cnt FROM contact_messages WHERE status = 'unread'").get() as { cnt: number }
+    ).cnt;
+    const pendingAdInquiries = (
+      db.prepare("SELECT COUNT(*) as cnt FROM ad_inquiries WHERE status = 'pending'").get() as { cnt: number }
+    ).cnt;
+    const pendingCorrections = (
+      db.prepare("SELECT COUNT(*) as cnt FROM corrections_requests WHERE status = 'pending'").get() as { cnt: number }
+    ).cnt;
+    const degradedFeeds = (
+      db.prepare("SELECT COUNT(*) as cnt FROM publishers WHERE is_active = 1 AND connection_health != 'healthy'").get() as {
+        cnt: number;
+      }
+    ).cnt;
+
+    const lastCollectedRow = db.prepare('SELECT MAX(created_at) as ts FROM articles').get() as { ts: string | null };
+    const lastSyncRow = db.prepare('SELECT MAX(last_success_at) as ts FROM publishers').get() as { ts: string | null };
+
+    res.json({
+      serverTime: new Date(nowMs).toISOString(),
+      rssWorker: getWorkerStatusSnapshot(),
+      lastCollectedAt: lastCollectedRow?.ts || lastSyncRow?.ts || null,
+      lastSyncAt: lastSyncRow?.ts || null,
+      activeVisitors15m,
+      visitorsToday,
+      articlesLastHour,
+      totalPublishedArticles,
+      actionCounts: computePendingActionCounts({
+        pendingReviews,
+        unreadContacts,
+        pendingAdInquiries,
+        pendingCorrections,
+        degradedFeeds,
+      }),
+    });
+  });
+
+  // ============================
+  // AI NEWSROOM & AUTO-CURATION HUB
+  // ============================
+  router.get('/ai/overview', requireAnyPermission(['ai:assist', 'news:read']), (_req, res) => {
+    const totals = db
+      .prepare(
+        `SELECT COUNT(*) as totalArticles,
+                SUM(CASE WHEN ai_labelled = 1 THEN 1 ELSE 0 END) as aiSummarizedCount,
+                SUM(CASE WHEN image_url IS NOT NULL AND image_broken = 0 THEN 1 ELSE 0 END) as withImagesCount
+         FROM articles
+         WHERE status IN ('published', 'editorial_review')`
+      )
+      .get() as { totalArticles: number; aiSummarizedCount: number; withImagesCount: number };
+
+    const multiSourceRow = db
+      .prepare(
+        `SELECT COUNT(*) as cnt FROM (
+          SELECT cluster_id FROM articles WHERE cluster_id IS NOT NULL GROUP BY cluster_id HAVING COUNT(*) >= 2
+        )`
+      )
+      .get() as { cnt: number };
+
+    const categoryRows = db
+      .prepare(
+        `SELECT category_id, COUNT(*) as count
+         FROM articles
+         WHERE status = 'published'
+         GROUP BY category_id
+         ORDER BY count DESC`
+      )
+      .all() as Array<{ category_id: string; count: number }>;
+
+    const unSummarizedQueue = db
+      .prepare(
+        `SELECT id, title, publisher_name, category_id, language, status, published_at, ai_summary
+         FROM articles
+         WHERE status IN ('published', 'editorial_review') AND ai_labelled = 0
+         ORDER BY published_at DESC
+         LIMIT 20`
+      )
+      .all();
+
+    const multiSourceClusters = db
+      .prepare(
+        `SELECT c.id, c.topic_title_bn, c.category_id, c.conflict_summary, c.updated_at,
+                COUNT(a.id) as article_count
+         FROM story_clusters c
+         JOIN articles a ON a.cluster_id = c.id
+         GROUP BY c.id
+         HAVING article_count >= 2
+         ORDER BY c.updated_at DESC
+         LIMIT 16`
+      )
+      .all();
+
+    res.json({
+      geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+      stats: computeAiPipelineStats({
+        totalArticles: totals.totalArticles || 0,
+        aiSummarizedCount: totals.aiSummarizedCount || 0,
+        withImagesCount: totals.withImagesCount || 0,
+        multiSourceClustersCount: multiSourceRow.cnt || 0,
+      }),
+      categoryBreakdown: computeCategoryDistribution(categoryRows, 12),
+      unSummarizedQueue,
+      multiSourceClusters,
+    });
+  });
+
+  router.post('/ai/batch-enrich', requireAnyPermission(['ai:assist']), async (req, res) => {
+    const limit = Math.min(5, Math.max(1, Number(req.body?.limit || 3)));
+    const categoryId = String(req.body?.categoryId || '').trim();
+
+    const candidates = (
+      categoryId
+        ? db
+            .prepare(
+              `SELECT id, title, ai_summary, publisher_name, language
+               FROM articles
+               WHERE status IN ('published', 'editorial_review') AND ai_labelled = 0 AND category_id = ?
+               ORDER BY published_at DESC
+               LIMIT ?`
+            )
+            .all(categoryId, limit)
+        : db
+            .prepare(
+              `SELECT id, title, ai_summary, publisher_name, language
+               FROM articles
+               WHERE status IN ('published', 'editorial_review') AND ai_labelled = 0
+               ORDER BY published_at DESC
+               LIMIT ?`
+            )
+            .all(limit)
+    ) as Array<{ id: string; title: string; ai_summary: string | null; publisher_name: string; language: string }>;
+
+    if (candidates.length === 0) {
+      res.json({ enrichedCount: 0, enrichedIds: [], errors: [], message: 'All eligible articles already have AI briefs.' });
+      return;
+    }
+
+    const enrichedIds: string[] = [];
+    const errors: Array<{ id: string; error: string }> = [];
+
+    for (const art of candidates) {
+      try {
+        const analysis = await analyzeArticleWithAi({
+          title: art.title,
+          contentSnippet: art.ai_summary || '',
+          publisherName: art.publisher_name,
+          language: art.language,
+        });
+        db.prepare(
+          `UPDATE articles
+           SET ai_summary = ?, key_facts_json = ?, entities_json = ?, ai_labelled = 1, updated_at = ?
+           WHERE id = ?`
+        ).run(
+          analysis.summaryBn,
+          JSON.stringify(analysis.keyFacts),
+          JSON.stringify(analysis.entities),
+          new Date().toISOString(),
+          art.id
+        );
+        enrichedIds.push(art.id);
+      } catch (err) {
+        errors.push({ id: art.id, error: err instanceof Error ? err.message : 'AI enrichment failed' });
+      }
+    }
+
+    logAdminAudit(
+      req.adminUser,
+      'ai_batch_enrich',
+      'articles',
+      enrichedIds.join(','),
+      `Enriched ${enrichedIds.length}/${candidates.length}`
+    );
+
+    if (enrichedIds.length === 0 && errors.length > 0) {
+      res.status(502).json({ error: errors[0].error, enrichedCount: 0, enrichedIds, errors });
+      return;
+    }
+
+    res.json({ enrichedCount: enrichedIds.length, enrichedIds, errors });
   });
 
   return router;
