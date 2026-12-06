@@ -1715,6 +1715,7 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
       paragraphs: [
         'Aligned with the Bangladesh Personal Data Protection Act 2026, NEXT NEWS BD guarantees account-free news reading without forced registration.',
         'We do not store full raw IP addresses persistently. Anonymous daily-salted session hashes are used purely to understand aggregate reading trends and improve platform reliability.',
+        'We use Google Analytics 4 to understand how the site is used (advertising and personalisation signals are always off). For readers in the EU, UK and Switzerland it only runs after consent; elsewhere it is on by default. You can turn it off at any time with "Withdraw Consent" below or "Decline" on the cookie banner.',
       ],
     },
     terms: {

@@ -1125,10 +1125,15 @@ function analyticsTags(s: Record<string, string>): string[] {
   const ga = s.ga4_measurement_id.trim();
   const gtm = s.gtm_container_id.trim();
   if (!ga && !gtm) return tags;
-  // Consent Mode v2: analytics storage stays denied until the reader accepts
-  // the site's consent banner (localStorage key nextnews_analytics_consent).
+  // Consent Mode v2 (region-based, as Google recommends):
+  //  - EEA, UK and Switzerland: analytics stays denied until the reader
+  //    accepts the site's consent banner.
+  //  - Everywhere else (incl. Bangladesh): anonymous analytics is on by
+  //    default; choosing "Decline" on the banner turns it off.
+  //  - Ads/personalisation signals are always denied.
+  // The banner choice is stored in localStorage (nextnews_analytics_consent).
   tags.push(
-    `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}var __c='denied';try{__c=localStorage.getItem('nextnews_analytics_consent')==='granted'?'granted':'denied'}catch(e){}gtag('consent','default',{analytics_storage:__c,ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});</script>`
+    `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}var __c=null;try{__c=localStorage.getItem('nextnews_analytics_consent')}catch(e){}var __d={ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'};gtag('consent','default',Object.assign({analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']},__d));gtag('consent','default',Object.assign({analytics_storage:__c==='denied'?'denied':'granted'},__d));if(__c==='granted'||__c==='denied'){gtag('consent','update',{analytics_storage:__c});}</script>`
   );
   if (gtm && /^GTM-[A-Z0-9]+$/i.test(gtm)) {
     tags.push(
@@ -1406,14 +1411,11 @@ export function seoAudit(base: string) {
     { id: 'social', ok: socialProfiles(s).length > 0, label: 'Official social profiles added (sameAs)' },
     { id: 'contact', ok: Boolean(s.contact_email), label: 'Contact email added to Organization schema' },
     { id: 'news_sitemap', ok: newsSitemapCount > 0, label: 'News sitemap has articles from the last 48 hours' },
-    { id: 'appurl', ok: (() => {
-      try {
-        const u = new URL((process.env.APP_URL || '').trim());
-        return u.protocol === 'https:' && !/\s/.test(process.env.APP_URL || '');
-      } catch {
-        return false;
-      }
-    })(), label: 'APP_URL environment variable is a valid https URL' },
+    {
+      id: 'appurl',
+      ok: base.startsWith('https://'),
+      label: 'Public site URL resolves to https (an invalid APP_URL is ignored automatically)',
+    },
   ];
   return {
     siteUrl: base,
