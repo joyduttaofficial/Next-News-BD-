@@ -7,6 +7,7 @@ import dns from 'dns';
 import type { Express, Request, Response } from 'express';
 import { logAdminAudit, requireAdminAuth } from './auth';
 import { db } from './db';
+import { getIndexNowStatus } from './indexNow';
 import { validateSafeFeedUrl } from './rssCollector';
 import {
   SEO_SETTING_DEFS,
@@ -206,6 +207,7 @@ export function registerSeoAdminRoutes(app: Express): void {
       // DNS lookup failed; keep the meta-tag based result
     }
     res.json({
+      indexNow: getIndexNowStatus(),
       audit,
       settingDefs: SEO_SETTING_DEFS,
       settings: getSeoSettings(),

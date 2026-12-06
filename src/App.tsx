@@ -6,12 +6,7 @@ import { PublicFooter } from './components/PublicFooter';
 import { PublicHeader } from './components/PublicHeader';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
 import { ArticlePage } from './pages/ArticlePage';
-import { DistrictsPage } from './pages/DistrictsPage';
 import { HomePage } from './pages/HomePage';
-import { InstitutionalPages } from './pages/InstitutionalPages';
-import { LatestNewsPage } from './pages/LatestNewsPage';
-import { PublisherDetailPage } from './pages/PublisherDetailPage';
-import { SearchPage } from './pages/SearchPage';
 import {
   parseHomepageSections,
   resolveBengaliFontStack,
@@ -24,6 +19,14 @@ import { navigateTo, trackAnalyticsEvent } from './utils/clientApi';
 // Admin screens are only needed by staff, so keep them out of the public bundle.
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
 const AdminLoginPage = lazy(() => import('./pages/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })));
+// Less-visited public pages load on demand; HomePage and ArticlePage (where
+// most search visitors land) stay in the main bundle.
+const DistrictsPage = lazy(() => import('./pages/DistrictsPage').then((m) => ({ default: m.DistrictsPage })));
+const InstitutionalPages = lazy(() => import('./pages/InstitutionalPages').then((m) => ({ default: m.InstitutionalPages })));
+const LatestNewsPage = lazy(() => import('./pages/LatestNewsPage').then((m) => ({ default: m.LatestNewsPage })));
+const PublisherDetailPage = lazy(() => import('./pages/PublisherDetailPage').then((m) => ({ default: m.PublisherDetailPage })));
+const SearchPage = lazy(() => import('./pages/SearchPage').then((m) => ({ default: m.SearchPage })));
+const pageFallback = <div className="max-w-7xl mx-auto px-4 py-10"><div className="h-64 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" /></div>;
 const adminFallback = <div className="min-h-screen bg-slate-50 dark:bg-[#090E1A]" />;
 
 function setMetaContent(selector: string, content: string, attrName: 'name' | 'property' = 'name', attrVal?: string) {
@@ -355,7 +358,9 @@ function AppContent() {
       {bootstrapData.settings.breaking_ticker_enabled !== 'false' && tickerSectionEnabled && (
         <BreakingTicker articles={bootstrapData.articles} />
       )}
-      <div className="flex-1">{renderPublicView()}</div>
+      <div className="flex-1">
+        <Suspense fallback={pageFallback}>{renderPublicView()}</Suspense>
+      </div>
       <PublicFooter data={bootstrapData} />
       <ConsentBanner />
     </div>

@@ -27,7 +27,12 @@ export function setAnalyticsConsent(choice: 'granted' | 'denied'): void {
   // analytics storage denied and only switch on when the reader accepts.
   const w = window as unknown as { gtag?: (...args: unknown[]) => void };
   if (typeof w.gtag === 'function') {
-    w.gtag('consent', 'update', { analytics_storage: choice });
+    w.gtag('consent', 'update', {
+      analytics_storage: choice,
+      ad_storage: choice,
+      ad_user_data: choice,
+      ad_personalization: choice,
+    });
   }
 }
 

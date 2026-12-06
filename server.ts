@@ -46,12 +46,14 @@ import {
   getSiteUrl,
   initSeoTables,
   injectSeo,
+  adsTxt,
   newsSitemapXml,
   recordNotFound,
   robotsTxt,
   rssXml,
   sitemapXml,
 } from './src/server/seo';
+import { getIndexNowKey, startIndexNowWorker } from './src/server/indexNow';
 import { registerSeoAdminRoutes } from './src/server/seoAdmin';
 
 dotenv.config();
@@ -74,13 +76,13 @@ let recent5xxCount = 0;
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  // Google Analytics / Tag Manager (configured in the SEO panel) load from
-  // googletagmanager.com. The ad service worker (/sw.js) imports its code from
+  // Google Analytics / Tag Manager and AdSense (configured in the SEO panel)
+  // load scripts from Google's ad and tag domains. The ad service worker (/sw.js) imports its code from
   // 3nbf4.com, which is allowed for that one file only, not for pages.
   const scriptSrc =
     req.path === '/sw.js'
       ? "script-src 'self' https://3nbf4.com"
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com";
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.googleadservices.com https://adservice.google.com https://www.google.com https://*.gstatic.com https://*.adtrafficquality.google https://fundingchoicesmessages.google.com";
   res.setHeader(
     'Content-Security-Policy',
     `base-uri 'self'; object-src 'none'; img-src 'self' data: https: http:; ${scriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com;`
@@ -195,6 +197,17 @@ registerSeoAdminRoutes(app);
 // ============================
 // PUBLIC SEO: SITEMAPS, FEEDS & ROBOTS
 // ============================
+// IndexNow key file (see src/server/indexNow.ts)
+app.get(/^\/([a-f0-9]{32})\.txt$/, (req, res, next) => {
+  const key = getIndexNowKey();
+  if (req.path !== `/${key}.txt`) return next();
+  res.type('text/plain').send(key);
+});
+
+app.get('/ads.txt', (_req, res) => {
+  res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(adsTxt());
+});
+
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(robotsTxt(getSiteUrl(req)));
 });
@@ -2424,6 +2437,7 @@ async function startServer() {
   const httpServer = app.listen(port, '0.0.0.0', () => {
     console.log(`NEXT NEWS BD server running on http://0.0.0.0:${port}`);
   });
+  startIndexNowWorker();
 
   const shutdown = () => {
     httpServer.close(() => {

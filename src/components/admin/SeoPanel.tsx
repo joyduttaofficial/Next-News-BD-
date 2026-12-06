@@ -26,6 +26,7 @@ interface Audit {
 }
 
 interface Overview {
+  indexNow?: { key: string; lastPublishedAt: string | null; lastStatus: string | null };
   audit: Audit;
   settingDefs: SettingDef[];
   settings: Record<string, string>;
@@ -95,6 +96,7 @@ const GROUP_LABELS: Record<string, [string, string]> = {
   home: ['হোমপেজ SEO', 'Homepage SEO'],
   templates: ['স্বয়ংক্রিয় SEO টেমপ্লেট', 'Automatic SEO templates'],
   verification: ['Google ও অ্যানালিটিক্স সংযোগ', 'Google & analytics connections'],
+  monetization: ['বিজ্ঞাপন ও আয় (AdSense)', 'Ads & revenue (AdSense)'],
   social: ['সোশ্যাল মিডিয়া', 'Social media'],
   technical: ['টেকনিক্যাল SEO', 'Technical SEO'],
 };
@@ -216,6 +218,20 @@ export const SeoPanel: React.FC<{ token: string; canWrite: boolean; notify: (msg
       )}
 
       {sub === 'overview' && <OverviewView audit={a} t={t} />}
+      {sub === 'overview' && data.indexNow && (
+        <div className={cardCls}>
+          <h3 className="text-sm font-bold mb-2">IndexNow (Bing, Yandex, Seznam)</h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            {t(
+              'নতুন সংবাদ প্রতি ১০ মিনিটে স্বয়ংক্রিয়ভাবে সার্চ ইঞ্জিনে পাঠানো হয়।',
+              'New articles are sent to search engines automatically every 10 minutes.'
+            )}
+          </p>
+          <p className="text-xs mt-2 font-mono">
+            {t('সর্বশেষ অবস্থা', 'Last status')}: {data.indexNow.lastStatus || t('এখনো পাঠানো হয়নি', 'not sent yet')}
+          </p>
+        </div>
+      )}
 
       {sub === 'global' && (
         <div className="space-y-5">

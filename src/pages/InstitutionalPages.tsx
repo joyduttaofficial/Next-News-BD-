@@ -1668,7 +1668,7 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
       paragraphs: [
         'বাংলাদেশের Personal Data Protection Act, 2026-এর সাথে সামঞ্জস্য রেখে NEXT NEWS BD পাঠকদের জন্য নিবন্ধনবিহীন (Account-free) সংবাদ পাঠের সুবিধা নিশ্চিত করে।',
         'আমরা কোনো অপরিহার্য নয় এমন ব্রাউজার ফিঙ্গারপ্রিন্টিং ব্যবহার করি না এবং পাঠকদের পূর্ণ আইপি ঠিকানা স্থায়ীভাবে সংরক্ষণ করি না। কেবল দৈনিক পরিবর্তনশীল সল্টের মাধ্যমে নামবিহীন সেশন পরিসংখ্যান ও আনুমানিক বিভাগীয় পাঠক প্রবণতা বিশ্লেষণ করা হয়।',
-        'সাইটের ব্যবহার বুঝতে আমরা Google Analytics 4 ব্যবহার করি (বিজ্ঞাপন ও ব্যক্তিগতকরণ সংকেত সবসময় বন্ধ)। ইউরোপীয় ইউনিয়ন, যুক্তরাজ্য ও সুইজারল্যান্ডের পাঠকদের ক্ষেত্রে এটি কেবল সম্মতি দিলে চালু হয়; অন্য দেশে এটি ডিফল্টভাবে চালু থাকে। নিচের "সম্মতি প্রত্যাহার করুন" বোতাম বা কুকি ব্যানারের "প্রত্যাখ্যান" চাপলে যেকোনো সময় এটি বন্ধ হয়ে যায়।',
+        'সাইটের ব্যবহার বুঝতে আমরা Google Analytics 4 এবং সাইট চালানোর খরচ মেটাতে Google AdSense বিজ্ঞাপন ব্যবহার করি। Google ও তার অংশীদাররা কুকি ব্যবহার করে আপনার আগের ভিজিটের ভিত্তিতে বিজ্ঞাপন দেখাতে পারে; বিস্তারিত: https://policies.google.com/technologies/ads। ইউরোপীয় ইউনিয়ন, যুক্তরাজ্য ও সুইজারল্যান্ডের পাঠকদের ক্ষেত্রে অ্যানালিটিক্স ও ব্যক্তিগতকৃত বিজ্ঞাপন কেবল সম্মতি দিলে চালু হয়; অন্য দেশে এগুলো ডিফল্টভাবে চালু থাকে। নিচের "সম্মতি প্রত্যাহার করুন" বোতাম বা কুকি ব্যানারের "প্রত্যাখ্যান" চাপলে যেকোনো সময় এগুলো বন্ধ হয়ে যায়। ব্যক্তিগতকৃত বিজ্ঞাপন বন্ধ করতে https://adssettings.google.com দেখুন।',
       ],
     },
     terms: {
@@ -1716,7 +1716,7 @@ export const InstitutionalPages: React.FC<InstitutionalPageProps> = ({ page, dat
       paragraphs: [
         'Aligned with the Bangladesh Personal Data Protection Act 2026, NEXT NEWS BD guarantees account-free news reading without forced registration.',
         'We do not store full raw IP addresses persistently. Anonymous daily-salted session hashes are used purely to understand aggregate reading trends and improve platform reliability.',
-        'We use Google Analytics 4 to understand how the site is used (advertising and personalisation signals are always off). For readers in the EU, UK and Switzerland it only runs after consent; elsewhere it is on by default. You can turn it off at any time with "Withdraw Consent" below or "Decline" on the cookie banner.',
+        'We use Google Analytics 4 to understand how the site is used and Google AdSense advertising to fund the service. Google and its partners use cookies to serve ads based on your prior visits; see https://policies.google.com/technologies/ads. For readers in the EU, UK and Switzerland, analytics and personalised ads only run after consent; elsewhere they are on by default. You can turn them off at any time with "Withdraw Consent" below or "Decline" on the cookie banner, and opt out of personalised ads at https://adssettings.google.com.',
       ],
     },
     terms: {

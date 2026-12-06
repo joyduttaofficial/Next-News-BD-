@@ -82,6 +82,23 @@ export function initSeoTables(): void {
     CREATE INDEX IF NOT EXISTS idx_seo_backlinks_domain ON seo_backlinks(source_domain);
   `);
   applySeoSetupMigration();
+  applyAdsenseMigration();
+}
+
+/** One-time (2026-12-07): connect the existing AdSense account pub-6197573010989672. */
+function applyAdsenseMigration(): void {
+  const MARKER = '_migration_2026_12_07_adsense';
+  if (db.prepare('SELECT 1 FROM seo_settings WHERE key = ?').get(MARKER)) return;
+  const now = new Date().toISOString();
+  const row = db.prepare("SELECT value FROM seo_settings WHERE key = 'adsense_publisher_id'").get() as { value: string } | undefined;
+  const put = db.prepare(
+    'INSERT INTO seo_settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by'
+  );
+  db.transaction(() => {
+    if (!row || !row.value.trim()) put.run('adsense_publisher_id', 'ca-pub-6197573010989672', now, 'setup-migration');
+    put.run(MARKER, 'done', now, 'setup-migration');
+  })();
+  settingsCache = null;
 }
 
 /**
@@ -124,7 +141,7 @@ function applySeoSetupMigration(): void {
 
 export interface SeoSettingDef {
   key: string;
-  group: 'brand' | 'home' | 'templates' | 'verification' | 'social' | 'technical';
+  group: 'brand' | 'home' | 'templates' | 'verification' | 'monetization' | 'social' | 'technical';
   labelBn: string;
   labelEn: string;
   type: 'text' | 'textarea';
@@ -252,6 +269,24 @@ export const SEO_SETTING_DEFS: SeoSettingDef[] = [
   { key: 'yandex_site_verification', group: 'verification', labelBn: 'Yandex যাচাই কোড', labelEn: 'Yandex verification', type: 'text', default: '' },
   { key: 'ga4_measurement_id', group: 'verification', labelBn: 'Google Analytics 4 ID (G-XXXX)', labelEn: 'Google Analytics 4 ID (G-XXXX)', type: 'text', default: 'G-Z8KCS742V4', help: 'NEXT NEWS BD GA4 property (created 2026-12-03)' },
   { key: 'gtm_container_id', group: 'verification', labelBn: 'Google Tag Manager ID (GTM-XXXX)', labelEn: 'Google Tag Manager ID (GTM-XXXX)', type: 'text', default: '' },
+  {
+    key: 'adsense_publisher_id',
+    group: 'monetization',
+    labelBn: 'Google AdSense পাবলিশার আইডি (ca-pub-…)',
+    labelEn: 'Google AdSense publisher ID (ca-pub-…)',
+    type: 'text',
+    default: '',
+    help: 'Auto ads কোড, google-adsense-account মেটা ট্যাগ ও /ads.txt স্বয়ংক্রিয়ভাবে তৈরি হয়',
+  },
+  {
+    key: 'ads_txt_extra',
+    group: 'monetization',
+    labelBn: 'ads.txt-এ অন্য বিজ্ঞাপন নেটওয়ার্কের লাইন (প্রতি লাইনে একটি)',
+    labelEn: 'Extra ads.txt lines for other ad networks (one per line)',
+    type: 'textarea',
+    default: '',
+    help: 'উদাহরণ: example-network.com, 12345, DIRECT',
+  },
 
   {
     key: 'social_profiles',
@@ -323,6 +358,10 @@ export function validateSeoSettings(entries: Record<string, unknown>): string | 
   const v = (k: string) => String(entries[k] ?? '').trim();
   if (v('ga4_measurement_id') && !/^G-[A-Z0-9]{4,20}$/i.test(v('ga4_measurement_id'))) return 'GA4 ID must look like G-XXXXXXX';
   if (v('gtm_container_id') && !/^GTM-[A-Z0-9]{4,12}$/i.test(v('gtm_container_id'))) return 'GTM ID must look like GTM-XXXXXX';
+  if (v('adsense_publisher_id') && !/^ca-pub-\d{10,20}$/.test(v('adsense_publisher_id'))) return 'AdSense ID must look like ca-pub-1234567890123456';
+  for (const line of v('ads_txt_extra').split('\n').map((x) => x.trim()).filter(Boolean)) {
+    if (!/^(#.*|(contact|subdomain|ownerdomain|managerdomain)=\S+|[a-z0-9.-]+\.[a-z]{2,}\s*,\s*[^,\s]+\s*,\s*(DIRECT|RESELLER)(\s*,\s*[a-z0-9]+)?)$/i.test(line)) return `Invalid ads.txt line: ${line}`;
+  }
   for (const k of ['google_site_verification', 'bing_site_verification', 'yandex_site_verification']) {
     if (v(k) && !/^[A-Za-z0-9_\-=.]{6,120}$/.test(v(k))) return `${k}: paste only the content="..." value`;
   }
@@ -1124,16 +1163,16 @@ function analyticsTags(s: Record<string, string>): string[] {
   const tags: string[] = [];
   const ga = s.ga4_measurement_id.trim();
   const gtm = s.gtm_container_id.trim();
-  if (!ga && !gtm) return tags;
+  const adsense = s.adsense_publisher_id.trim();
+  if (!ga && !gtm && !adsense) return tags;
   // Consent Mode v2 (region-based, as Google recommends):
-  //  - EEA, UK and Switzerland: analytics stays denied until the reader
-  //    accepts the site's consent banner.
-  //  - Everywhere else (incl. Bangladesh): anonymous analytics is on by
-  //    default; choosing "Decline" on the banner turns it off.
-  //  - Ads/personalisation signals are always denied.
+  //  - EEA, UK and Switzerland: analytics and ad signals stay denied until the
+  //    reader accepts the site's consent banner (AdSense then shows limited ads).
+  //  - Everywhere else (incl. Bangladesh): analytics and ads are on by default;
+  //    choosing "Decline" on the banner turns them off.
   // The banner choice is stored in localStorage (nextnews_analytics_consent).
   tags.push(
-    `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}var __c=null;try{__c=localStorage.getItem('nextnews_analytics_consent')}catch(e){}var __d={ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'};gtag('consent','default',Object.assign({analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']},__d));gtag('consent','default',Object.assign({analytics_storage:__c==='denied'?'denied':'granted'},__d));if(__c==='granted'||__c==='denied'){gtag('consent','update',{analytics_storage:__c});}</script>`
+    `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}var __c=null;try{__c=localStorage.getItem('nextnews_analytics_consent')}catch(e){}gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});var __g=__c==='denied'?'denied':'granted';gtag('consent','default',{analytics_storage:__g,ad_storage:__g,ad_user_data:__g,ad_personalization:__g});if(__c==='granted'||__c==='denied'){gtag('consent','update',{analytics_storage:__c,ad_storage:__c,ad_user_data:__c,ad_personalization:__c});}</script>`
   );
   if (gtm && /^GTM-[A-Z0-9]+$/i.test(gtm)) {
     tags.push(
@@ -1146,7 +1185,26 @@ function analyticsTags(s: Record<string, string>): string[] {
       `<script>gtag('js',new Date());gtag('config','${ga}');</script>`
     );
   }
+  if (/^ca-pub-\d{10,20}$/.test(adsense)) {
+    // Site ownership tag for AdSense review + Auto ads (placements are chosen
+    // by AdSense; configure formats in the AdSense dashboard).
+    tags.push(
+      `<meta name="google-adsense-account" content="${adsense}" />`,
+      `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsense}" crossorigin="anonymous"></script>`
+    );
+  }
   return tags;
+}
+
+/** ads.txt: AdSense line from the publisher ID plus any extra network lines. */
+export function adsTxt(): string {
+  const s = getSeoSettings();
+  const lines: string[] = [];
+  const m = s.adsense_publisher_id.trim().match(/^ca-pub-(\d{10,20})$/);
+  if (m) lines.push(`google.com, pub-${m[1]}, DIRECT, f08c47fec0942fa0`);
+  for (const l of s.ads_txt_extra.split('\n').map((x) => x.trim()).filter(Boolean)) lines.push(l);
+  if (!lines.length) lines.push('# No ad networks configured yet');
+  return `${lines.join('\n')}\n`;
 }
 
 export function renderHeadTags(seo: SeoData, base: string): string {
