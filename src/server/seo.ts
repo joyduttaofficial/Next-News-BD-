@@ -81,6 +81,43 @@ export function initSeoTables(): void {
     );
     CREATE INDEX IF NOT EXISTS idx_seo_backlinks_domain ON seo_backlinks(source_domain);
   `);
+  applySeoSetupMigration();
+}
+
+/**
+ * One-time setup values (2026-12-06): Search Console / Bing verification codes
+ * and robots.txt rules for nextnews.moderninnovix.com. Fills a setting only if
+ * it is empty and runs once (marker row), so later edits in the Super Admin
+ * SEO panel are never overwritten.
+ */
+function applySeoSetupMigration(): void {
+  const MARKER = '_migration_2026_12_06_connections';
+  if (db.prepare('SELECT 1 FROM seo_settings WHERE key = ?').get(MARKER)) return;
+  const now = new Date().toISOString();
+  const values: Record<string, string> = {
+    google_site_verification: 'RZWhTqs8bgKHd2g7cUqi0TE2dGfl4tZpKEuJVqfGzqQ',
+    bing_site_verification: '3D0899B3D60F5730EDDC6EF828CF76F6',
+    ga4_measurement_id: 'G-Z8KCS742V4',
+    robots_extra: [
+      '# Internal search result pages are endless combinations; keep crawlers on real pages',
+      'Disallow: /search?',
+      '# Campaign-tagged duplicates of normal URLs',
+      'Disallow: /*?utm_',
+      'Disallow: /*&utm_',
+    ].join('\n'),
+  };
+  const get = db.prepare('SELECT value FROM seo_settings WHERE key = ?');
+  const put = db.prepare(
+    'INSERT INTO seo_settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by'
+  );
+  db.transaction(() => {
+    for (const [k, v] of Object.entries(values)) {
+      const row = get.get(k) as { value: string } | undefined;
+      if (!row || !row.value.trim()) put.run(k, v, now, 'setup-migration');
+    }
+    put.run(MARKER, 'done', now, 'setup-migration');
+  })();
+  settingsCache = null;
 }
 
 // ---------- Settings ----------
