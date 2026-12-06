@@ -74,9 +74,16 @@ let recent5xxCount = 0;
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Google Analytics / Tag Manager (configured in the SEO panel) load from
+  // googletagmanager.com. The ad service worker (/sw.js) imports its code from
+  // 3nbf4.com, which is allowed for that one file only, not for pages.
+  const scriptSrc =
+    req.path === '/sw.js'
+      ? "script-src 'self' https://3nbf4.com"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com";
   res.setHeader(
     'Content-Security-Policy',
-    "base-uri 'self'; object-src 'none'; img-src 'self' data: https: http:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com;"
+    `base-uri 'self'; object-src 'none'; img-src 'self' data: https: http:; ${scriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com;`
   );
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
