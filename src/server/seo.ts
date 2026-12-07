@@ -83,6 +83,23 @@ export function initSeoTables(): void {
   `);
   applySeoSetupMigration();
   applyAdsenseMigration();
+  applyShareImageMigration();
+}
+
+/** One-time (2026-12-08): use the new NEXT NEWS BD share image for link previews. */
+function applyShareImageMigration(): void {
+  const MARKER = '_migration_2026_12_08_share_image';
+  if (db.prepare('SELECT 1 FROM seo_settings WHERE key = ?').get(MARKER)) return;
+  const now = new Date().toISOString();
+  const row = db.prepare("SELECT value FROM seo_settings WHERE key = 'default_og_image'").get() as { value: string } | undefined;
+  const put = db.prepare(
+    'INSERT INTO seo_settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by'
+  );
+  db.transaction(() => {
+    if (!row || !row.value.trim() || row.value.trim() === '/og-image.png') put.run('default_og_image', '/og-share.jpg', now, 'setup-migration');
+    put.run(MARKER, 'done', now, 'setup-migration');
+  })();
+  settingsCache = null;
 }
 
 /** One-time (2026-12-07): connect the existing AdSense account pub-6197573010989672. */
@@ -172,7 +189,7 @@ export const SEO_SETTING_DEFS: SeoSettingDef[] = [
       'NEXT NEWS BD is an independent Bangladesh news aggregation platform that brings together the latest headlines from Bangladeshi and international news publishers, with the source name, publication time and a link to every original report.',
   },
   { key: 'contact_email', group: 'brand', labelBn: 'যোগাযোগের ইমেইল', labelEn: 'Contact email', type: 'text', default: '' },
-  { key: 'default_og_image', group: 'brand', labelBn: 'ডিফল্ট শেয়ার ছবি URL', labelEn: 'Default share image URL', type: 'text', default: '/og-image.png' },
+  { key: 'default_og_image', group: 'brand', labelBn: 'ডিফল্ট শেয়ার ছবি URL', labelEn: 'Default share image URL', type: 'text', default: '/og-share.jpg' },
   { key: 'logo_url', group: 'brand', labelBn: 'লোগো URL (৫১২×৫১২)', labelEn: 'Logo URL (512×512)', type: 'text', default: '/logo-512.png' },
 
   {
@@ -1035,10 +1052,7 @@ function buildAutoSeo(base: string, path: string): SeoData {
     seo.title = fill(s.publisher_title_template, pvars);
     seo.description = truncate(fill(s.publisher_description_template, pvars), 160);
     seo.canonical = `${base}/publishers/${pub.slug}`;
-    if (pub.logo_url) {
-      seo.image = absUrl(base, pub.logo_url);
-      seo.imageAlt = `${pub.name_bn} (${pub.name}) লোগো`;
-    }
+
     seo.keywords = [
       `${pub.name_bn} সর্বশেষ খবর`,
       `${pub.name} News`,
@@ -1228,6 +1242,9 @@ export function renderHeadTags(seo: SeoData, base: string): string {
     `<meta property="og:url" content="${escapeHtml(seo.canonical)}" />`,
     `<meta property="og:image" content="${escapeHtml(seo.image)}" />`,
     `<meta property="og:image:alt" content="${escapeHtml(seo.imageAlt)}" />`,
+    seo.image.endsWith('/og-share.jpg')
+      ? `<meta property="og:image:secure_url" content="${escapeHtml(seo.image)}" />\n    <meta property="og:image:type" content="image/jpeg" />\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="630" />`
+      : '',
     s.facebook_app_id ? `<meta property="fb:app_id" content="${escapeHtml(s.facebook_app_id)}" />` : '',
     seo.publishedTime ? `<meta property="article:published_time" content="${escapeHtml(seo.publishedTime)}" />` : '',
     seo.modifiedTime ? `<meta property="article:modified_time" content="${escapeHtml(seo.modifiedTime)}" />` : '',
